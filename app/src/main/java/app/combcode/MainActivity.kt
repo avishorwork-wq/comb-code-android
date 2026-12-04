@@ -316,14 +316,14 @@ fun Reticle(locked: Boolean, box: FloatArray?) {
             val k = if (locked) 0.94f else 1f
             tl = ccx - hf * k; tr = ccx + hf * k; tt = ccy - hf * k; tb = ccy + hf * k
         } else {
-            // idle hover: drift and breathe
-            val side = minOf(vw, vh) * 0.62f * (1f + 0.05f * Math.sin(1.6 * ph).toFloat())
-            val cx = vw / 2 + vw * (0.07f * Math.sin(ph.toDouble()).toFloat() + 0.025f * Math.sin(2.3 * ph + 1.0).toFloat())
-            val cy = vh * 0.46f + vh * (0.04f * Math.cos(0.8 * ph + 0.5).toFloat() + 0.015f * Math.sin(1.9 * ph).toFloat())
+            // idle: fixed centered square (corners shimmer in the draw step)
+            val side = minOf(vw, vh) * 0.62f
+            val cx = vw / 2; val cy = vh * 0.46f
             tl = cx - side / 2; tr = cx + side / 2; tt = cy - side / 2; tb = cy + side / 2
         }
     }
-    val spec: FiniteAnimationSpec<Float> = if (tracked) spring(0.55f, 650f) else spring(1f, 60f)
+    val spec: FiniteAnimationSpec<Float> = if (tracked) spring(0.55f, 650f) else spring(0.9f, 220f)
+    val jit by animateFloatAsState(if (tracked) 0f else 1f, tween(250), label = "jit")
     val l by animateFloatAsState(tl, spec, label = "l")
     val tp by animateFloatAsState(tt, spec, label = "t")
     val rt by animateFloatAsState(tr, spec, label = "rr")
@@ -331,14 +331,17 @@ fun Reticle(locked: Boolean, box: FloatArray?) {
     val col by animateColorAsState(if (locked) Accent else Color.White.copy(alpha = if (tracked) 1f else 0.78f), tween(180), label = "c")
     Canvas(Modifier.fillMaxSize().onSizeChanged { vw = it.width.toFloat(); vh = it.height.toFloat() }) {
         val side = minOf(rt - l, bt - tp)
-        val len = side * (0.2f + (if (tracked) 0f else 0.012f * Math.sin(2 * ph.toDouble()).toFloat()))
+        val len = side * 0.2f
+        val amp = 3.5.dp.toPx() * jit
+        fun jx(i: Int) = amp * Math.sin(ph * (7.0 + 2.3 * i) + i * 1.7).toFloat()
+        fun jy(i: Int) = amp * Math.cos(ph * (8.0 + 1.9 * i) + i * 2.9).toFloat()
         fun corners(c: Color, w: Float) {
             val st = androidx.compose.ui.graphics.drawscope.Stroke(width = w, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
             fun corner(x: Float, y: Float, dx: Float, dy: Float) {
                 val p = androidx.compose.ui.graphics.Path().apply { moveTo(x, y + dy * len); lineTo(x, y); lineTo(x + dx * len, y) }
                 drawPath(p, c, style = st)
             }
-            corner(l, tp, 1f, 1f); corner(rt, tp, -1f, 1f); corner(l, bt, 1f, -1f); corner(rt, bt, -1f, -1f)
+            corner(l + jx(0), tp + jy(0), 1f, 1f); corner(rt + jx(1), tp + jy(1), -1f, 1f); corner(l + jx(2), bt + jy(2), 1f, -1f); corner(rt + jx(3), bt + jy(3), -1f, -1f)
         }
         if (rt > l) { corners(col.copy(alpha = 0.22f), 11.dp.toPx()); corners(col, 4.5.dp.toPx()) }
     }
