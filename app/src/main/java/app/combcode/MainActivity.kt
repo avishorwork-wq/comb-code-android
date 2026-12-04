@@ -226,7 +226,7 @@ fun ScanScreen() {
                 val h = android.os.Handler(android.os.Looper.getMainLooper())
                 val loop = object : Runnable { override fun run() {
                     val bm = if (showCode) feedCode else null
-                    if (bm != null && engine.ready && busy.compareAndSet(false, true)) {
+                    if (bm != null && result == null && engine.ready && busy.compareAndSet(false, true)) {
                         engine.decode(bm) { r -> android.util.Log.i("DEMO", "decode ok=${r.ok} ms=${r.ms} json=${r.json.take(60)}"); engine.locate(bm); busy.set(false); if (r.ok) { result = r.json; status = "Read in ${r.ms} ms" } }
                     }
                     h.postDelayed(this, 120) } }
@@ -259,7 +259,7 @@ fun ScanScreen() {
                         ResolutionStrategy(Size(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build())
                     .build()
                 ana.setAnalyzer(ContextCompat.getMainExecutor(c).let { java.util.concurrent.Executors.newSingleThreadExecutor() }) { img ->
-                    if (!engine.ready || !busy.compareAndSet(false, true)) { img.close(); return@setAnalyzer }
+                    if (!engine.ready || result != null || !busy.compareAndSet(false, true)) { img.close(); return@setAnalyzer }
                     val rot = img.imageInfo.rotationDegrees
                     var bmp = img.toBitmap(); img.close()
                     if (rot != 0) { val m = android.graphics.Matrix().apply { postRotate(rot.toFloat()) }; bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, false) }
@@ -302,7 +302,7 @@ fun ScanScreen() {
         tapPt?.let { tp -> Canvas(Modifier.fillMaxSize()) { val r = 44.dp.toPx() * (1.35f - 0.35f * tapAnim.value); drawCircle(Color.White.copy(alpha = (1f - tapAnim.value * 0.4f) * (if (tapAnim.value > 0.98f) 0.5f else 1f)), r, tp, style = androidx.compose.ui.graphics.drawscope.Stroke(2.5.dp.toPx())) } }
         val pulse by animateFloatAsState(if (result != null) 0f else 0f, label = "x")
         val edge = remember { Animatable(0f) }
-        LaunchedEffect(result) { if (result != null) { edge.snapTo(0.55f); edge.animateTo(0f, tween(650)) } }
+        LaunchedEffect(result != null) { if (result != null) { edge.snapTo(0.55f); edge.animateTo(0f, tween(650)) } }
         if (edge.value > 0.01f) Box(Modifier.fillMaxSize().border(10.dp, Good.copy(alpha = edge.value), RoundedCornerShape(36.dp)))
         if (demoFeed != null || camRef[0]?.cameraInfo?.hasFlashUnit() != false) Box(
             Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp).testTag("torch").size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
@@ -336,7 +336,7 @@ fun ScanScreen() {
         val txt = (reading as? Reading.Plain)?.text
         LaunchedEffect(base) { if (base is Reading.Locked) { delay(450); sheetOpen = true } }
         if (sheetOpen && reading is Reading.Locked) PasswordSheet(reading, issuers, onOpen = { unlocked = it; sheetOpen = false }, onDismiss = { sheetOpen = false })
-        LaunchedEffect(result) { if (result != null && base !is Reading.Locked) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) }
+        LaunchedEffect(result != null) { if (result != null && base !is Reading.Locked) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) }
         androidx.compose.animation.AnimatedVisibility(
             visible = reading != null, modifier = Modifier.align(Alignment.BottomCenter),
             enter = androidx.compose.animation.slideInVertically(spring(0.78f, 330f)) { it / 2 } + androidx.compose.animation.fadeIn(tween(220)) + androidx.compose.animation.scaleIn(spring(0.8f, 360f), initialScale = 0.94f),
@@ -391,7 +391,7 @@ fun ScanScreen() {
             }
         }
         val tracked = box != null
-        androidx.compose.animation.AnimatedVisibility(visible = txt == null, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 112.dp), enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+        androidx.compose.animation.AnimatedVisibility(visible = reading == null, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 112.dp), enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
             Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0x80000000)).border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(50)).padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(7.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (tracked) Accent else Color(0x88FFFFFF)))
                 Spacer(Modifier.width(9.dp))

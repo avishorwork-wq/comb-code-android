@@ -3,6 +3,7 @@ package app.combcode
 import android.content.Intent
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
@@ -93,7 +94,8 @@ class SecureTest {
         sc = launch("locked_signed")
         await("pw_field")
         Thread.sleep(1200); shot(dir, "locked_sheet.png")
-        rule.onNodeWithTag("pw_field").performTextInput("wrongpass")
+        rule.onNodeWithTag("pw_field").performClick(); Thread.sleep(400)
+        rule.onNodeWithTag("pw_field").performTextReplacement("wrongpass"); Thread.sleep(600); shot(dir, "locked_typed.png")
         rule.onNodeWithTag("pw_unlock").performClick()
         await("pw_error")
         Thread.sleep(700); shot(dir, "locked_wrong.png")
@@ -101,7 +103,8 @@ class SecureTest {
         sc.close()
         sc = launch("locked_signed")
         await("pw_field")
-        rule.onNodeWithTag("pw_field").performTextInput(DemoKey.PW)
+        rule.onNodeWithTag("pw_field").performClick(); Thread.sleep(400)
+        rule.onNodeWithTag("pw_field").performTextReplacement(DemoKey.PW); Thread.sleep(500)
         rule.onNodeWithTag("pw_unlock").performClick()
         await("pw_field", false)
         Thread.sleep(1500); shot(dir, "unlocked_verified.png")
