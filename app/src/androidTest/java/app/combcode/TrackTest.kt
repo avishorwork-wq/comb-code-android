@@ -25,7 +25,7 @@ class TrackTest {
 
     /** corners of the code sheet in the frame for a pose: scale, rotation, and a trapezoid (top edge narrower by tilt) */
     private fun corners(p: Pose): FloatArray {
-        val w = 560f * p.s; val h = w * sh / sw
+        val w = 340f * p.s; val h = w * sh / sw
         val pts = floatArrayOf(-w / 2, -h / 2, w / 2, -h / 2, w / 2, h / 2, -w / 2, h / 2)
         val r = Math.toRadians(p.rot.toDouble()); val c = cos(r).toFloat(); val sn = sin(r).toFloat()
         val out = FloatArray(8)
@@ -84,9 +84,9 @@ class TrackTest {
             val samples = java.util.Collections.synchronizedList(ArrayList<S>())
             val start = SystemClock.elapsedRealtime()
             var frameImg: Bitmap? = null
-            var saved = false
+            var saved = false; var nullBoxes = 0
             val total = if (name == "tilt_sweep") 1500L else 1600L
-            var k = 0
+            var k = 0; var nCalls = 0
             while (SystemClock.elapsedRealtime() - start < total) {
                 // keep-latest at 30 fps: next frame boundary
                 val tCap = SystemClock.elapsedRealtime() - start
@@ -94,6 +94,7 @@ class TrackTest {
                 val latch = CountDownLatch(1)
                 eng.onBox = { b ->
                     val t2 = SystemClock.elapsedRealtime() - start
+                    if (b == null) nullBoxes++
                     if (b != null) {
                         val lat = (t2 - tCap).toFloat()
                         val a = off.update(b, tCap); val c = on.update(b, tCap, lat)
@@ -101,12 +102,13 @@ class TrackTest {
                     }
                     latch.countDown()
                 }
-                eng.locate(bm); latch.await(2, TimeUnit.SECONDS)
+                eng.locate(bm); if (!latch.await(2, TimeUnit.SECONDS)) android.util.Log.i("TRACK", "$name locate timeout at $tCap"); nCalls++
                 if (!saved && tCap > 700) { saved = true; frameImg = bm; saveOverlay(File(dir, "${name}_overlay.png"), bm, samples.lastOrNull()?.qOff, f((samples.lastOrNull()?.t2 ?: tCap) / 1000f), rq, tc) }
                 k++
                 val next = ((tCap / 33) + 1) * 33
                 val wait = next - (SystemClock.elapsedRealtime() - start); if (wait > 0) Thread.sleep(wait)
             }
+            android.util.Log.i("TRACK", "$name calls=$nCalls nullBoxes=$nullBoxes samples=${samples.size}")
             // metrics
             fun eval(sel: (S) -> FloatArray?, label: String) {
                 val errs = ArrayList<Float>(); val lags = ArrayList<Float>(); var maxAfterStop = 0f

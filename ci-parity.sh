@@ -5,7 +5,7 @@ if [ -f trackonly.flag ]; then
   gradle :app:installDebug --no-daemon; mkdir -p out; set +e
   for T in TrackTest AnimTest; do gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true -Pandroid.testInstrumentationRunnerArguments.class=app.combcode.$T > out/${T}_gradle.log 2>&1; done
   adb logcat -d -s TRACK:I ANIM:I AndroidRuntime:E > out/track.log
-  adb exec-out run-as $PKG tar c files/track files/anim files/light > out/track.tar; exit 0
+  for d in track anim light; do adb exec-out run-as $PKG tar c files/$d > out/$d.tar; done; exit 0
 fi
 if [ -f longread.flag ]; then
   export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"; echo "sdk.dir=$ANDROID_HOME" > local.properties
