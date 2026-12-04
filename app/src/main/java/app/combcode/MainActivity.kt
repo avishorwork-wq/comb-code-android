@@ -218,8 +218,10 @@ fun ScanScreen() {
     val camRef = remember { arrayOfNulls<androidx.camera.core.Camera>(1) }
     val tunerRef = remember { arrayOfNulls<CamTuner>(1) }
     var quad by remember { mutableStateOf<FloatArray?>(null) }
+    val tracker = remember { QuadTracker(predict = false) }
+    val locating = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     var badRead by remember { mutableStateOf(false) }
-    LaunchedEffect(result != null) { if (result == null) quad = null }
+    LaunchedEffect(result != null) { if (result == null) { quad = null; tracker.reset() } }
     var tapPt by remember { mutableStateOf<Offset?>(null) }
     val tapAnim = remember { Animatable(0f) }
     LaunchedEffect(tapPt) { if (tapPt != null) { tapAnim.snapTo(0f); tapAnim.animateTo(1f, tween(450, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))); delay(300); tapAnim.animateTo(2f, tween(200)); tapPt = null } }
@@ -241,12 +243,12 @@ fun ScanScreen() {
             AndroidView(modifier = Modifier.size(1.dp), factory = { c ->
                 val root = android.widget.FrameLayout(c)
                 val engine = ReaderEngine(c, root); engineRef[0] = engine
-                engine.onBox = { b -> if (b != null) { box = b; boxAt = System.currentTimeMillis() } }
+                engine.onBox = { b -> locating.set(false); if (b != null) { box = b; boxAt = System.currentTimeMillis(); if (result != null && tracker.active) tracker.update(b, System.nanoTime() / 1000000)?.let { quad = it } } }
                 val h = android.os.Handler(android.os.Looper.getMainLooper())
                 val loop = object : Runnable { override fun run() {
                     val bm = if (showCode) feedCode else null
                     if (bm != null && result == null && engine.ready && busy.compareAndSet(false, true)) {
-                        engine.decode(bm) { r -> android.util.Log.i("DEMO", "decode ok=${r.ok} ms=${r.ms} json=${r.json.take(60)}"); if (!r.ok) engine.locate(bm); busy.set(false); if (r.ok) { quad = quadOf(r.json, bm.width, bm.height); android.util.Log.i("DEMO", "quad=${quad?.toList()}"); result = r.json; status = "Read in ${r.ms} ms" } }
+                        engine.decode(bm) { r -> android.util.Log.i("DEMO", "decode ok=${r.ok} ms=${r.ms} json=${r.json.take(60)}"); if (!r.ok) engine.locate(bm); busy.set(false); if (r.ok) { quad = quadOf(r.json, bm.width, bm.height); quad?.let { tracker.start(it) }; android.util.Log.i("DEMO", "quad=${quad?.toList()}"); result = r.json; status = "Read in ${r.ms} ms" } }
                     }
                     h.postDelayed(this, 120) } }
                 h.postDelayed(loop, 300)
@@ -258,7 +260,7 @@ fun ScanScreen() {
             val pv = PreviewView(c).apply { implementationMode = PreviewView.ImplementationMode.PERFORMANCE; scaleType = PreviewView.ScaleType.FILL_CENTER }
             root.addView(pv, android.widget.FrameLayout.LayoutParams(-1, -1))
             val engine = ReaderEngine(c, root); engineRef[0] = engine
-            engine.onBox = { b -> if (b != null) { box = b; boxAt = System.currentTimeMillis() } }
+            engine.onBox = { b -> locating.set(false); if (b != null) { box = b; boxAt = System.currentTimeMillis(); if (result != null && tracker.active) tracker.update(b, System.nanoTime() / 1000000)?.let { quad = it } } }
             val fut = ProcessCameraProvider.getInstance(c)
             fut.addListener({
                 val p = fut.get()
@@ -278,7 +280,14 @@ fun ScanScreen() {
                         ResolutionStrategy(Size(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build())
                     .build()
                 ana.setAnalyzer(ContextCompat.getMainExecutor(c).let { java.util.concurrent.Executors.newSingleThreadExecutor() }) { img ->
-                    if (!engine.ready || result != null || !busy.compareAndSet(false, true)) { img.close(); return@setAnalyzer }
+                    if (result != null) {
+                        if (!engine.ready || !tracker.active || !locating.compareAndSet(false, true)) { img.close(); return@setAnalyzer }
+                        val rot0 = img.imageInfo.rotationDegrees
+                        var b0 = img.toBitmap(); img.close()
+                        if (rot0 != 0) { val m = android.graphics.Matrix().apply { postRotate(rot0.toFloat()) }; b0 = Bitmap.createBitmap(b0, 0, 0, b0.width, b0.height, m, false) }
+                        engine.locate(b0); return@setAnalyzer
+                    }
+                    if (!engine.ready || !busy.compareAndSet(false, true)) { img.close(); return@setAnalyzer }
                     val rot = img.imageInfo.rotationDegrees
                     var bmp = img.toBitmap(); img.close()
                     if (rot != 0) { val m = android.graphics.Matrix().apply { postRotate(rot.toFloat()) }; bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, false) }
@@ -286,7 +295,7 @@ fun ScanScreen() {
                     engine.decode(bmp) { r ->
                         if (!r.ok) engine.locate(bmp)
                         busy.set(false)
-                        if (r.ok) { quad = quadOf(r.json, bmp.width, bmp.height); result = r.json; status = "Read in ${r.ms} ms" } else status = "Searching... (${r.json.take(40)})"
+                        if (r.ok) { quad = quadOf(r.json, bmp.width, bmp.height); quad?.let { tracker.start(it) }; result = r.json; status = "Read in ${r.ms} ms" } else status = "Searching... (${r.json.take(40)})"
                     }
                 }
                 p.unbindAll()

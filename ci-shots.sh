@@ -42,6 +42,9 @@ tail -8 out/secure_gradle.log
 gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true -Pandroid.testInstrumentationRunnerArguments.class=app.combcode.AnimTest > out/anim_gradle.log 2>&1
 adb logcat -d -s ANIM:I AndroidRuntime:E > out/anim.log
 adb exec-out run-as $PKG tar c files/anim files/light > out/anim.tar
+gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true -Pandroid.testInstrumentationRunnerArguments.class=app.combcode.TrackTest > out/track_gradle.log 2>&1
+adb logcat -d -s TRACK:I AndroidRuntime:E > out/track.log
+adb exec-out run-as $PKG tar c files/track > out/track.tar
 gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true -Pandroid.testInstrumentationRunnerArguments.class=app.combcode.LongTest > out/long_gradle.log 2>&1
 adb exec-out run-as $PKG tar c files/long > out/long.tar
 gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace -Pandroid.testInstrumentationRunnerArguments.class=app.combcode.PayloadTest > out/payload_gradle.log 2>&1
