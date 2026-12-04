@@ -14,16 +14,49 @@ import androidx.camera.core.FocusMeteringAction
 import androidx.camera.view.PreviewView
 import java.util.concurrent.TimeUnit
 
+
+/** Safe defaults + bounds for the live tuner. Optional remote JSON (cached, validated, clamped) may only move numbers inside the bounds. */
+object TuneConfig {
+    const val URL = "https://raw.githubusercontent.com/avishorwork-wq/comb-code-android/main/tuning.json"
+    // name -> (default, min, max)
+    private val spec = mapOf(
+        "satGlare" to Triple(0.06f, 0.01f, 0.30f), "meanBright" to Triple(205f, 150f, 250f), "meanDark" to Triple(70f, 20f, 120f),
+        "evMs" to Triple(450f, 150f, 1500f), "focusMs" to Triple(1800f, 600f, 5000f), "blurMin" to Triple(6f, 1f, 40f),
+        "zoomInFrac" to Triple(0.2f, 0.08f, 0.4f), "zoomOutFrac" to Triple(0.75f, 0.5f, 0.95f), "zoomMax" to Triple(4f, 1f, 6f))
+    private val v = HashMap<String, Float>().apply { spec.forEach { (k, t) -> put(k, t.first) } }
+    fun get(k: String) = v[k] ?: spec[k]!!.first
+    fun apply(json: String): Int {
+        var n = 0
+        try { val o = org.json.JSONObject(json); for ((k, t) in spec) if (o.has(k)) { val d = o.optDouble(k, Double.NaN); if (!d.isNaN()) { v[k] = d.toFloat().coerceIn(t.second, t.third); n++ } } } catch (_: Throwable) {}
+        return n
+    }
+    /** Load cached config now, refresh from the network in the background (never blocks, never throws). */
+    fun init(ctx: android.content.Context) {
+        val sp = ctx.getSharedPreferences("tune", 0)
+        sp.getString("remote", null)?.let { apply(it) }
+        Thread {
+            try {
+                val c = java.net.URL(URL).openConnection() as java.net.HttpURLConnection
+                c.connectTimeout = 4000; c.readTimeout = 4000
+                if (c.responseCode == 200) { val t = c.inputStream.bufferedReader().readText().take(4000); if (apply(t) > 0) sp.edit().putString("remote", t).apply(); Log.i("CAM", "remote tuning applied") }
+            } catch (_: Throwable) {}
+        }.start()
+    }
+}
+
 /** Live camera tuning driven by the analysis frames: exposure (de-glare), focus on the code, zoom assist, stabilization and sharpening. */
 @androidx.annotation.OptIn(ExperimentalCamera2Interop::class)
 class CamTuner(private val cam: Camera, private val pv: PreviewView) {
     private val evRange = cam.cameraInfo.exposureState.exposureCompensationRange
+    private val sp = pv.context.getSharedPreferences("tune", 0)
     private var base = 0
+    private var okEv = 0f; private var okN = 0; private var blurEma = -1f; private var wasRead = false
     private var off = 0
     private var applied = 0
     private var tEv = 0L; private var tFocus = 0L; private var tZoom = 0L; private var tSeen = System.currentTimeMillis(); private var tCycle = 0L
 
     init {
+        base = sp.getInt("learnedEv", 0).coerceIn(evRange.lower, evRange.upper)
         try {
             val ci = Camera2CameraInfo.from(cam.cameraInfo)
             val b = CaptureRequestOptions.Builder()
@@ -63,12 +96,21 @@ class CamTuner(private val cam: Camera, private val pv: PreviewView) {
         while (y < y1) { var x = x0; while (x < x1) { val p = bmp.getPixel(x, y); val l = (((p shr 16) and 255) * 54 + ((p shr 8) and 255) * 183 + (p and 255) * 19) shr 8; sum += l; n++; if (l >= 250) sat++; x += st }; y += st }
         if (n == 0) return
         val mean = sum.toFloat() / n; val satF = sat.toFloat() / n
+        // sharpness: mean absolute horizontal gradient inside the code area, normalised by contrast
+        var gs = 0L; var gn = 0; var mn = 255; var mxl = 0
+        run { var yy = y0; while (yy < y1) { var xx = x0; var prev = -1; while (xx + st < x1) { val p = bmp.getPixel(xx, yy); val l = (((p shr 16) and 255) * 54 + ((p shr 8) and 255) * 183 + (p and 255) * 19) shr 8; if (prev >= 0) { gs += Math.abs(l - prev); gn++ }; prev = l; if (l < mn) mn = l; if (l > mxl) mxl = l; xx += st }; yy += st } }
+        val contrast = (mxl - mn).coerceAtLeast(1)
+        val blur = if (gn > 0) (gs.toFloat() / gn) * 100f / contrast else 0f
+        blurEma = if (blurEma < 0) blur else blurEma * 0.7f + blur * 0.3f
+        // learn which exposure offset gets this device reading, keep it for the next launch
+        if (read && !wasRead) { okEv += base; okN++; if (okN >= 3) { sp.edit().putInt("learnedEv", Math.round(okEv / okN)).apply(); okEv = 0f; okN = 0 } }
+        wasRead = read
         if (box != null) tSeen = now
 
         // exposure: pull down on glare or blown highlights, lift when the code is dark
-        if (now - tEv > 450) {
+        if (now - tEv > TuneConfig.get("evMs")) {
             tEv = now
-            if (!read) { if (satF > 0.06f || mean > 205f) base-- else if (mean < 70f && satF < 0.01f) base++ }
+            if (!read) { if (satF > TuneConfig.get("satGlare") || mean > TuneConfig.get("meanBright")) base-- else if (mean < TuneConfig.get("meanDark") && satF < 0.01f) base++ }
             base = base.coerceIn(evRange.lower, evRange.upper)
         }
         // bracket exposure while a tracked code will not read
@@ -76,7 +118,7 @@ class CamTuner(private val cam: Camera, private val pv: PreviewView) {
         setEv(base + off)
 
         // keep focus and metering on the code
-        if (box != null && !read && box[4] > 0f && now - tFocus > 1800) {
+        if (box != null && !read && box[4] > 0f && now - tFocus > (if (blurEma < TuneConfig.get("blurMin")) TuneConfig.get("focusMs") / 3 else TuneConfig.get("focusMs")).toLong()) {
             tFocus = now
             val sc = maxOf(pv.width / box[4], pv.height / box[5])
             val ox = (pv.width - box[4] * sc) / 2; val oy = (pv.height - box[5] * sc) / 2
@@ -86,11 +128,11 @@ class CamTuner(private val cam: Camera, private val pv: PreviewView) {
         // zoom assist: small code zooms in, huge code or no code eases back
         val zs = cam.cameraInfo.zoomState.value
         if (zs != null && now - tZoom > 400) {
-            val cur = zs.zoomRatio; val mx = minOf(zs.maxZoomRatio, 4f)
+            val cur = zs.zoomRatio; val mx = minOf(zs.maxZoomRatio, TuneConfig.get("zoomMax"))
             if (box != null && !read && box[4] > 0f) {
                 val frac = maxOf(box[2] / box[4], box[3] / box[5])
-                if (frac < 0.2f && cur < mx) { tZoom = now; cam.cameraControl.setZoomRatio(minOf(cur * 1.3f, mx)); Log.i("CAM", "zoom in ${cur * 1.3f}") }
-                else if (frac > 0.75f && cur > 1f) { tZoom = now; cam.cameraControl.setZoomRatio(maxOf(cur * 0.85f, 1f)) }
+                if (frac < TuneConfig.get("zoomInFrac") && cur < mx) { tZoom = now; cam.cameraControl.setZoomRatio(minOf(cur * 1.3f, mx)); Log.i("CAM", "zoom in ${cur * 1.3f}") }
+                else if (frac > TuneConfig.get("zoomOutFrac") && cur > 1f) { tZoom = now; cam.cameraControl.setZoomRatio(maxOf(cur * 0.85f, 1f)) }
             } else if (box == null && now - tSeen > 4000 && cur > 1.02f) { tZoom = now; cam.cameraControl.setZoomRatio(maxOf(cur * 0.8f, 1f)) }
         }
     }

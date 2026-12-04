@@ -66,7 +66,7 @@ import androidx.compose.foundation.layout.aspectRatio
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(b: Bundle?) {
-        enableEdgeToEdge(); super.onCreate(b)
+        enableEdgeToEdge(); super.onCreate(b); TuneConfig.init(applicationContext)
         if (android.os.Build.VERSION.SDK_INT >= 31) splashScreen.setOnExitAnimationListener { sv ->
             sv.animate().alpha(0f).scaleX(1.25f).scaleY(1.25f).setDuration(450).withEndAction { sv.remove() }.start()
         }
