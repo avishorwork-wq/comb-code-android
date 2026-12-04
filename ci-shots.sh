@@ -5,10 +5,10 @@ PKG=app.combcode.scanner
 echo "sdk.dir=$ANDROID_HOME" > local.properties
 gradle :app:installDebug --no-daemon || exit 1
 mkdir -p out
-adb shell wm size; adb shell settings put global window_animation_scale 0
+adb shell wm size 1080x2400; adb shell wm density 420; sleep 3; adb shell input keyevent KEYCODE_HOME; adb shell settings put global window_animation_scale 0
 adb shell pm grant $PKG android.permission.CAMERA
 adb shell am start -n $PKG/app.combcode.MainActivity
-sleep 12; adb exec-out screencap -p > out/scan.png
+sleep 15; adb exec-out screencap -p > out/scan0.png; sleep 5; adb exec-out screencap -p > out/scan.png
 adb shell am force-stop $PKG
 adb shell am start -n $PKG/app.combcode.MainActivity --es demo_result "https://getcombcode.github.io/"
 sleep 8; adb exec-out screencap -p > out/result.png
