@@ -1,0 +1,34 @@
+# Comb Code Android: handoff (Dec 4 2026, 18:05 IST)
+
+Repo avishorwork-wq/comb-code-android. Local clone ~/android/app (workspace box). PAT file: /home/sandbox/.vault/github-pat-quotes-hub-deploys-avishorwork-wq-f96854/password (no `workflow` scope: cannot push workflow YAML; scripts are fine). Use `curl -m 30` for API calls. Cancel in-flight runs on a branch before pushing to it.
+
+## Standing rules from Avi (via main)
+- Nothing handed to Avi until the full app is ready. No Play Console entries (Comb or widget) until his go. Play content rating must be done BEFORE any track upload (Family Link blocks Unrated). No browser emulator services.
+- Report only verified facts, label emulator vs real. S24+ and real camera are untested.
+- Exposure/focus start fresh each scan; no learned cache. Remote tuning.json = limits only. Adaptation never adds latency to a good read. No parallel decode pool.
+- ONE widget only (tap, heads-up reply notification, type, cell-shuffle morph). No other widgets/notifications.
+- Hidden WebView is allowed only as invisible compute engine; disclose in release notes.
+
+## Branches
+- theme: main line. Gate + watchdog + adaptation + warm spare engine + widget merged (merge 43db8ea) + flat-frame skip (4440e67). CI flags in repo root: none now (default = full parity A and B).
+- spare, widget: merged into theme, can be left.
+- feat: CodeLike feature probe (FEAT lines). Probe only.
+- notes: this file.
+- cell-widget-demo (separate repo) main: final widget demo.
+
+## ci-parity.sh flag order
+widget.flag (ci-widget.sh), then trackonly.flag (TuneTest, TrackTest, AnimTest), longread.flag, shots.flag (ci-shots.sh), feat.flag / bonly.flag (class selection), default = ParityTest (A: decode only) + ParityTest#scenesProd (B: flat skip, gate, decode with 6 s watchdog) + SmokeTest. Commit message needs [parity]. Artifact: parity-results (parity.log).
+
+## Key verified numbers (emulator, 2 CPUs, synthetic, not a phone)
+- 772 scenes, 738 expected reads. Decode-only reads vary by runner: 656, 663, 714, 718. 0 wrong in all. B at 1.5 s cap: 642 (lost 79: 37 slow-valid, 35 cascade after restart, 7 other). B at 4.5 s: 713 (12 lost, all cut at 4.5 s). Cap now 6 s.
+- Locator gate returns no box on 716/772 scenes (including 671 of 718 readable), so it only rejects clean junk. Null gate => blind decode (once per 1.5 s).
+- Flat frames: luminance-detail rule lum<0.001 (CodeLike.flat); least detailed readable scene 0.0024. Blank/dark/rainbow are 0.000.
+- Reader on no-code frames: 6-10 s. Hard restart cancel: engine back in 1.1-1.2 s, spare ready at once.
+- Widget in Comb: verified on emulator (pin, tap, notification, type, morph 1.1 s, notification gone); sizes 98-100% fill at 8 sizes x 4 densities. Not verified: S24+ launcher, drag-resize in Comb.
+
+## Open items
+1. Reader early-out (authorised by main, overnight, own branch). Reader = assets/engine.html, AsyncPrismReader.read, a chain of ~27 variants (chain0 list). Idea: per-variant instrumentation of whether the locator ever finds a candidate; abort when none after N variants. Ship ONLY if: decode-only 772 loses zero reads vs unmodified reader on the same runner (run A of both in one job), 0 wrong, golden 738/0 bit-exact.
+2. Merged-tree full parity and shots (light and dark) once A/B is clean. Restore shots.flag for ci-shots.sh.
+3. Create screenshots at 1000/3000 chars. Status bar icon flip and keyboard animation unverified. "Too long for one code" centering not visually confirmed.
+4. Release checklist: Play content rating before upload; release notes disclose the hidden engine; no Play entry until Avi's go; S24+ test only on his go.
+5. Owed to main: results of the cap-6 A/B run and flat-skip run (wakes 18:22 and 18:45).
