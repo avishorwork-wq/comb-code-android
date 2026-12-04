@@ -5,7 +5,7 @@ android {
   ndkVersion = "26.1.10909125"
   defaultConfig {
     applicationId = "app.combcode.scanner"; minSdk = 26; targetSdk = 34
-    versionCode = 1; versionName = "0.1.0"
+    versionCode = 1; versionName = "0.1.0"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     ndk { abiFilters += listOf("arm64-v8a") }
     externalNativeBuild { cmake { cppFlags += "-std=c++17 -O3"; arguments += "-DANDROID_STL=c++_shared" } }
   }
@@ -21,4 +21,8 @@ dependencies {
   implementation("androidx.activity:activity-compose:1.9.0")
   implementation("androidx.camera:camera-camera2:1.3.4"); implementation("androidx.camera:camera-lifecycle:1.3.4")
   implementation("androidx.camera:camera-view:1.3.4"); implementation("androidx.webkit:webkit:1.11.0")
+}
+dependencies {
+  androidTestImplementation("androidx.test:runner:1.5.2")
+  androidTestImplementation("androidx.test.ext:junit:1.1.5")
 }
