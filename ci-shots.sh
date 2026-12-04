@@ -39,5 +39,7 @@ gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace -Pandroid.injecte
 adb logcat -d -s SECURE:I DEMO:I AndroidRuntime:E > out/secure.log
 adb exec-out run-as $PKG tar c files/secure files/secure.log > out/secure.tar
 tail -8 out/secure_gradle.log
+gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace -Pandroid.testInstrumentationRunnerArguments.class=app.combcode.ReaderProbe > out/probe_gradle.log 2>&1
+adb logcat -d -s PROBE:I AndroidRuntime:E > out/probe.log
 tail -5 out/motion_gradle.log
 exit 0
