@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -44,7 +45,7 @@ import androidx.core.content.ContextCompat
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(b: Bundle?) {
-        super.onCreate(b); androidx.activity.enableEdgeToEdge()
+        enableEdgeToEdge(); super.onCreate(b)
         setContent { MaterialTheme(colorScheme = darkColorScheme(background = Color.Black, surface = Color(0xFF111111))) { App() } }
     }
 }
@@ -87,6 +88,7 @@ fun App() {
     }
 }
 
+@androidx.annotation.OptIn(androidx.camera.camera2.interop.ExperimentalCamera2Interop::class)
 @Composable
 fun ScanScreen() {
     val ctx = LocalContext.current
@@ -101,6 +103,8 @@ fun ScanScreen() {
     var status by remember { mutableStateOf("Point at a Comb Code") }
     var result by remember { mutableStateOf<String?>(null) }
     val engineRef = remember { arrayOfNulls<ReaderEngine>(1) }
+    val camRef = remember { arrayOfNulls<androidx.camera.core.Camera>(1) }
+    var torch by remember { mutableStateOf(false) }
     val busy = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     DisposableEffect(Unit) { onDispose { engineRef[0]?.destroy(); engineRef[0] = null } }
     Box(Modifier.fillMaxSize()) {
@@ -112,8 +116,16 @@ fun ScanScreen() {
             val fut = ProcessCameraProvider.getInstance(c)
             fut.addListener({
                 val p = fut.get()
-                val prev = Preview.Builder().build().also { it.setSurfaceProvider(pv.surfaceProvider) }
-                val ana = ImageAnalysis.Builder()
+                fun opts(b: androidx.camera.camera2.interop.Camera2Interop.Extender<*>) {
+                    b.setCaptureRequestOption(android.hardware.camera2.CaptureRequest.CONTROL_AF_MODE, android.hardware.camera2.CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+                    b.setCaptureRequestOption(android.hardware.camera2.CaptureRequest.CONTROL_AE_MODE, android.hardware.camera2.CaptureRequest.CONTROL_AE_MODE_ON)
+                    b.setCaptureRequestOption(android.hardware.camera2.CaptureRequest.CONTROL_AWB_MODE, android.hardware.camera2.CaptureRequest.CONTROL_AWB_MODE_AUTO)
+                    b.setCaptureRequestOption(android.hardware.camera2.CaptureRequest.NOISE_REDUCTION_MODE, android.hardware.camera2.CaptureRequest.NOISE_REDUCTION_MODE_FAST)
+                }
+                val pb = Preview.Builder(); opts(androidx.camera.camera2.interop.Camera2Interop.Extender(pb))
+                val prev = pb.build().also { it.setSurfaceProvider(pv.surfaceProvider) }
+                val ab = ImageAnalysis.Builder(); opts(androidx.camera.camera2.interop.Camera2Interop.Extender(ab))
+                val ana = ab
                     .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .setResolutionSelector(ResolutionSelector.Builder().setResolutionStrategy(
@@ -130,11 +142,27 @@ fun ScanScreen() {
                     }
                 }
                 p.unbindAll()
-                p.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, prev, ana)
+                val cam = p.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, prev, ana)
+                camRef[0] = cam
+                pv.setOnTouchListener { v, ev ->
+                    if (ev.action == android.view.MotionEvent.ACTION_UP) {
+                        val pt = pv.meteringPointFactory.createPoint(ev.x, ev.y)
+                        cam.cameraControl.startFocusAndMetering(androidx.camera.core.FocusMeteringAction.Builder(pt,
+                            androidx.camera.core.FocusMeteringAction.FLAG_AF or androidx.camera.core.FocusMeteringAction.FLAG_AE or androidx.camera.core.FocusMeteringAction.FLAG_AWB)
+                            .setAutoCancelDuration(3, java.util.concurrent.TimeUnit.SECONDS).build())
+                        v.performClick()
+                    }
+                    true
+                }
             }, ContextCompat.getMainExecutor(c))
             root
         })
         Reticle(locked = result != null)
+        if (camRef[0]?.cameraInfo?.hasFlashUnit() != false) Box(
+            Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp).clip(RoundedCornerShape(50))
+                .background(if (torch) Color.White else Color(0x99000000))
+                .clickable { torch = !torch; camRef[0]?.cameraControl?.enableTorch(torch) }.padding(horizontal = 16.dp, vertical = 10.dp)
+        ) { Text("Light", color = if (torch) Color.Black else Color.White, fontWeight = FontWeight.Medium) }
         val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
         val txt = result?.let { decodedText(it) ?: it }
         LaunchedEffect(result) { if (result != null) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) }
