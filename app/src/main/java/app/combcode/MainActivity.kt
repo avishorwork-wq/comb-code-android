@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(b: Bundle?) {
         enableEdgeToEdge(); super.onCreate(b)
         if (android.os.Build.VERSION.SDK_INT >= 31) splashScreen.setOnExitAnimationListener { sv ->
-            sv.view.animate().alpha(0f).scaleX(1.25f).scaleY(1.25f).setDuration(450).withEndAction { sv.remove() }.start()
+            sv.animate().alpha(0f).scaleX(1.25f).scaleY(1.25f).setDuration(450).withEndAction { sv.remove() }.start()
         }
         setContent { MaterialTheme(colorScheme = darkColorScheme(background = Color.Black, surface = Color(0xFF111111))) { App() } }
     }
