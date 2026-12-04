@@ -129,7 +129,8 @@ private fun buildFeed(text: String, withCode: Boolean): Bitmap {
         val r = Native.encode(text.toByteArray(Charsets.UTF_8), -1, 1, 0, 12)
         if (r != null) {
             val cw = r[0]; val ch = r[1]
-            val code = Bitmap.createBitmap(r, 2, cw, cw, ch, Bitmap.Config.ARGB_8888)
+            val px = IntArray(cw * ch) { r[2 + it] or 0xFF000000.toInt() }
+            val code = Bitmap.createBitmap(px, cw, ch, Bitmap.Config.ARGB_8888)
             val pad = 28f
             val sheet = Bitmap.createBitmap(cw + 56, ch + 56, Bitmap.Config.ARGB_8888)
             val sc = android.graphics.Canvas(sheet); sc.drawColor(android.graphics.Color.WHITE); sc.drawBitmap(code, pad, pad, null)
@@ -384,12 +385,13 @@ fun CreateScreen() {
             Spacer(Modifier.weight(1f))
         }
         Spacer(Modifier.height(10.dp))
+        Text("Error correction", color = Color(0xFF9FA0A8), fontSize = 13.sp)
+        Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Error correction", color = Color(0xFF9FA0A8), fontSize = 13.sp, modifier = Modifier.padding(end = 4.dp))
             listOf("10%", "20%", "30%", "40%").forEachIndexed { i, l -> Seg(l, ecc == i) { ecc = i } }
         }
         Spacer(Modifier.weight(1f))
-        Box(Modifier.fillMaxWidth().aspectRatio(1f).shadow(28.dp, RoundedCornerShape(32.dp), ambientColor = Accent.copy(alpha = 0.25f), spotColor = Accent.copy(alpha = 0.25f)).clip(RoundedCornerShape(32.dp)).background(Color.White), contentAlignment = Alignment.Center) {
+        Box(Modifier.align(Alignment.CenterHorizontally).fillMaxWidth(0.82f).aspectRatio(1f).shadow(28.dp, RoundedCornerShape(32.dp), ambientColor = Accent.copy(alpha = 0.25f), spotColor = Accent.copy(alpha = 0.25f)).clip(RoundedCornerShape(32.dp)).background(Color.White), contentAlignment = Alignment.Center) {
             val b = bmp
             if (b != null) {
                 val img = b.asImageBitmap()
