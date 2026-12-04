@@ -302,6 +302,13 @@ fun ScanScreen() {
         }
         val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
         val ctxS = LocalContext.current
+        val wifiLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
+        fun connectWifi(wn: WifiNet) {
+            val b = android.net.wifi.WifiNetworkSuggestion.Builder().setSsid(wn.ssid).setIsHiddenSsid(wn.hidden)
+            if (wn.sec == "WPA" || wn.sec.startsWith("WPA")) b.setWpa2Passphrase(wn.pass)
+            val i = android.content.Intent(android.provider.Settings.ACTION_WIFI_ADD_NETWORKS).putParcelableArrayListExtra(android.provider.Settings.EXTRA_WIFI_NETWORK_LIST, arrayListOf(b.build()))
+            try { wifiLauncher.launch(i) } catch (_: Exception) { ctxS.startActivity(android.content.Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)) }
+        }
         val issuers = remember { SecureReader.issuers(ctxS) + (if (demoKind != null) listOf(Issuers.Issuer("Demo Signer", Secure.fingerprint(DemoKey.pub))) else emptyList()) }
         var unlocked by remember(result) { mutableStateOf<Reading?>(null) }
         var sheetOpen by remember(result) { mutableStateOf(false) }
@@ -339,9 +346,17 @@ fun ScanScreen() {
                     Text(reading.msg, color = Bad, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(18.dp))
                     PillButton("Scan again", primary = true, modifier = Modifier.fillMaxWidth()) { result = null; status = "Point at a Comb Code" }
+                } else if (txt != null && Wifi.parse(txt) != null) {
+                    val wn = Wifi.parse(txt)!!
+                    Text("Wi-Fi network", color = Color(0xFF9FA0A8), fontSize = 14.sp)
+                    Text(wn.ssid, color = Color.White, fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, modifier = Modifier.testTag("wifi_ssid"))
+                    Text(if (wn.sec == "nopass") "Open network" else "Secured (" + wn.sec + ")", color = Color(0xFF9FA0A8), fontSize = 14.sp)
+                    Spacer(Modifier.height(18.dp))
+                    PillButton("Connect", primary = true, modifier = Modifier.fillMaxWidth().testTag("wifi_connect")) { connectWifi(wn) }
                 } else {
                 Text(txt ?: "", color = Color.White, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, maxLines = 4, letterSpacing = (-0.2).sp)
                 Spacer(Modifier.height(18.dp))
+                val wifi = txt?.let { Wifi.parse(it) }
                 val isUrl = txt?.startsWith("http") == true
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (isUrl) PillButton("Open", primary = true, modifier = Modifier.weight(1.25f)) { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(txt))) }
@@ -433,10 +448,15 @@ fun CreateScreen() {
     var signOn by remember { mutableStateOf(false) }
     var pwd by remember { mutableStateOf("") }
     var sealing by remember { mutableStateOf(false) }
+    var wifiOn by remember { mutableStateOf(false) }
+    var ssid by remember { mutableStateOf("") }
+    var wpw by remember { mutableStateOf("") }
+    var wsec by remember { mutableStateOf("WPA") }
+    val effText = if (wifiOn) Wifi.payload(ssid, wpw, wsec) else text
     val cx = LocalContext.current
     val keys = remember(signOn) { if (signOn) SigningKey.get(cx) else null }
-    LaunchedEffect(text, ecc, color, lockOn, signOn, pwd) {
-        val raw = text.toByteArray(Charsets.UTF_8)
+    LaunchedEffect(effText, ecc, color, lockOn, signOn, pwd) {
+        val raw = effText.toByteArray(Charsets.UTF_8)
         val wantLock = lockOn && pwd.isNotEmpty()
         val payload = if (wantLock || (signOn && keys != null)) {
             sealing = true; delay(if (wantLock) 500 else 0)
@@ -455,9 +475,11 @@ fun CreateScreen() {
         Spacer(Modifier.height(4.dp))
         Text("Turn any text or link into a Comb Code.", fontSize = 15.sp, color = Color(0xFF9FA0A8))
         Spacer(Modifier.height(20.dp))
+        if (!wifiOn) {
         TextField(text, { text = it }, Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)), placeholder = { Text("Text or link") }, singleLine = false, maxLines = 3,
             textStyle = androidx.compose.ui.text.TextStyle(fontSize = 17.sp, color = Color.White),
             colors = TextFieldDefaults.colors(focusedContainerColor = Color(0xFF151517), unfocusedContainerColor = Color(0xFF151517), focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = Accent, focusedTextColor = Color.White, unfocusedTextColor = Color.White))
+        }
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Seg("Color", color) { color = true }; Seg("Black & white", !color) { color = false }
@@ -472,6 +494,18 @@ fun CreateScreen() {
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Seg("Lock with password", lockOn) { lockOn = !lockOn }; Seg("Sign", signOn) { signOn = !signOn }
+        }
+        Spacer(Modifier.height(8.dp))
+        Seg("Wi-Fi network", wifiOn) { wifiOn = !wifiOn }
+        androidx.compose.animation.AnimatedVisibility(wifiOn) {
+            Column {
+                Spacer(Modifier.height(10.dp))
+                val fc = TextFieldDefaults.colors(focusedContainerColor = Color(0xFF151517), unfocusedContainerColor = Color(0xFF151517), focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = Accent, focusedTextColor = Color.White, unfocusedTextColor = Color.White)
+                TextField(ssid, { ssid = it }, Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).testTag("wifi_name"), singleLine = true, placeholder = { Text("Network name") }, colors = fc)
+                if (wsec != "nopass") { Spacer(Modifier.height(8.dp)); TextField(wpw, { wpw = it }, Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).testTag("wifi_pw"), singleLine = true, placeholder = { Text("Wi-Fi password") }, colors = fc) }
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Seg("WPA/WPA2", wsec == "WPA") { wsec = "WPA" }; Seg("WEP", wsec == "WEP") { wsec = "WEP" }; Seg("None", wsec == "nopass") { wsec = "nopass" } }
+            }
         }
         androidx.compose.animation.AnimatedVisibility(lockOn) {
             Column {
