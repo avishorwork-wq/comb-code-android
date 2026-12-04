@@ -8,6 +8,7 @@ mkdir -p out
 adb shell wm size 1080x2400; adb shell wm density 420; sleep 3; adb shell input keyevent KEYCODE_HOME; adb shell settings put global window_animation_scale 0
 adb shell pm grant $PKG android.permission.CAMERA
 adb shell am start -n $PKG/app.combcode.MainActivity
+adb exec-out screencap -p > out/splash_a.png; sleep 0.4; adb exec-out screencap -p > out/splash_b.png
 sleep 15; adb exec-out screencap -p > out/scan0.png; sleep 5; adb exec-out screencap -p > out/scan.png
 adb shell am force-stop $PKG
 adb shell am start -n $PKG/app.combcode.MainActivity --es demo_result "https://getcombcode.github.io/"
@@ -26,6 +27,7 @@ adb shell pkill -2 screenrecord; sleep 3; adb pull /sdcard/ui.mp4 out/ui.mp4
 adb shell am force-stop $PKG; adb shell am start -n $PKG/app.combcode.MainActivity --es demo_result "https://getcombcode.github.io/"; sleep 8; adb exec-out screencap -p > out/result2.png
 adb shell input tap $X $Y; sleep 3; adb exec-out screencap -p > out/create2.png
 adb exec-out screencap -p > /dev/null
+adb shell input keyevent KEYCODE_HOME; sleep 1; adb shell input swipe 540 1700 540 400 300; sleep 2; adb exec-out screencap -p > out/drawer.png
 adb shell uiautomator dump /sdcard/u.xml; adb pull /sdcard/u.xml out/create.xml
 adb logcat -d -s AndroidRuntime:E > out/crash.log
 exit 0
