@@ -90,9 +90,22 @@ class ReaderEngine(private val ctx: Context, parent: ViewGroup) {
           const r=await fetch('/assets/frame.bin?i=$id');const b=new Uint8ClampedArray(await r.arrayBuffer());
           const img=new ImageData(b,$w,$h);
           const res=await AsyncPrismReader.read(img);
-          try{const im2=new ImageData(new Uint8ClampedArray(b),$w,$h);const bb=PrismRoi.bbox(im2);if(bb)Android.box($w,$h,bb.sx,bb.sy,bb.w,bb.h);else Android.box($w,$h,0,0,0,0)}catch(e){}
           Android.done($id,JSON.stringify(res,(k,v)=>(v instanceof Uint8Array||v instanceof Uint8ClampedArray)?Array.from(v):v),true);
         }catch(e){Android.done($id,String(e&&e.message||e),false)}})()"""
+        main.post { web.evaluateJavascript(js, null) }
+    }
+
+    /** Separate from decode so the parity-gated read path is untouched. App-only, called when no read is in flight. */
+    fun locate(bmp: Bitmap) {
+        val buf = ByteBuffer.allocate(bmp.byteCount)
+        bmp.copyPixelsToBuffer(buf)
+        val w = bmp.width; val h = bmp.height
+        val id = ids.incrementAndGet()
+        frame = buf.array()
+        val js = """(async()=>{try{
+          const r=await fetch('/assets/frame.bin?i=$id');const b=new Uint8ClampedArray(await r.arrayBuffer());
+          const bb=PrismRoi.bbox(new ImageData(b,$w,$h));if(bb)Android.box($w,$h,bb.sx,bb.sy,bb.w,bb.h);else Android.box($w,$h,0,0,0,0)
+        }catch(e){}})()"""
         main.post { web.evaluateJavascript(js, null) }
     }
 

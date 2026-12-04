@@ -191,7 +191,7 @@ fun ScanScreen() {
                 val loop = object : Runnable { override fun run() {
                     val bm = if (showCode) feedCode else null
                     if (bm != null && engine.ready && busy.compareAndSet(false, true)) {
-                        engine.decode(bm) { r -> busy.set(false); if (r.ok) { result = r.json.take(400); status = "Read in ${r.ms} ms" } }
+                        engine.decode(bm) { r -> engine.locate(bm); busy.set(false); if (r.ok) { result = r.json.take(400); status = "Read in ${r.ms} ms" } }
                     }
                     h.postDelayed(this, 120) } }
                 h.postDelayed(loop, 300)
@@ -228,6 +228,7 @@ fun ScanScreen() {
                     var bmp = img.toBitmap(); img.close()
                     if (rot != 0) { val m = android.graphics.Matrix().apply { postRotate(rot.toFloat()) }; bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, false) }
                     engine.decode(bmp) { r ->
+                        engine.locate(bmp)
                         busy.set(false)
                         if (r.ok) { result = r.json.take(400); status = "Read in ${r.ms} ms" } else status = "Searching... (${r.json.take(40)})"
                     }
