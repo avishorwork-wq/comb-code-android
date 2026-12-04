@@ -30,4 +30,10 @@ adb exec-out screencap -p > /dev/null
 adb shell input keyevent KEYCODE_HOME; sleep 1; adb shell input swipe 540 1700 540 400 300; sleep 2; adb exec-out screencap -p > out/drawer.png
 adb shell uiautomator dump /sdcard/u.xml; adb pull /sdcard/u.xml out/create.xml
 adb logcat -d -s AndroidRuntime:E > out/crash.log
+
+set +e
+gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace -Pandroid.testInstrumentationRunnerArguments.class=app.combcode.MotionTest > out/motion_gradle.log 2>&1
+adb logcat -d -s MOTION:I AndroidRuntime:E > out/motion.log
+adb exec-out run-as $PKG tar c files/motion > out/motion.tar
+tail -5 out/motion_gradle.log
 exit 0
