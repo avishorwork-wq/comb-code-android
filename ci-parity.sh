@@ -27,8 +27,11 @@ echo "${PARITY_STEP:-1}" > step.txt; adb push step.txt /data/local/tmp/ts/step.t
 adb shell "run-as $PKG sh -c 'mkdir -p files/ts && cp -r /data/local/tmp/ts/. files/ts/'"
 adb shell "run-as $PKG ls files/ts | head -5"
 adb logcat -c
+CLS=app.combcode.ParityTest,app.combcode.SmokeTest
+[ -f bonly.flag ] && CLS=app.combcode.ParityTest#scenesProd
+[ -f gate.flag ] && CLS=app.combcode.ParityTest#scenesNoGate,app.combcode.ParityTest#scenesProd,app.combcode.ParityTest#scenesNoGate2,app.combcode.ParityTest#scenesProd2
 set +e
-gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace -Pandroid.testInstrumentationRunnerArguments.class=$( [ -f gate.flag ] && echo app.combcode.ParityTest#scenesNoGate,app.combcode.ParityTest#scenesProd,app.combcode.ParityTest#scenesNoGate2,app.combcode.ParityTest#scenesProd2 || [ -f bonly.flag ] && echo app.combcode.ParityTest#scenesProd || echo app.combcode.ParityTest,app.combcode.SmokeTest )
+gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace -Pandroid.testInstrumentationRunnerArguments.class="$CLS"
 set -e
 mkdir -p out
 adb logcat -d -s PARITY:I PARITY_SUMMARY:I PARITYB:I PARITYB_SUMMARY:I PARITYN:I PARITYN_SUMMARY:I PARITYC:I PARITYC_SUMMARY:I PARITYB2:I PARITYB2_SUMMARY:I PARITYN2:I PARITYN2_SUMMARY:I > out/parity.log || true
