@@ -50,6 +50,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.border
+import androidx.compose.foundation.verticalScroll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.aspectRatio
@@ -162,6 +163,7 @@ private fun buildFeed(text: String, withCode: Boolean, kind: String? = null): Bi
             val cx = 540f; val cy = 900f; val hw = sheet.width * s / 2; val hh = sheet.height * s / 2
             val dst = floatArrayOf(cx - hw + 20, cy - hh - 10, cx + hw - 5, cy - hh + 22, cx + hw + 14, cy + hh + 6, cx - hw - 12, cy + hh - 18)
             val m = android.graphics.Matrix(); m.setPolyToPoly(src, 0, dst, 0, 4)
+            paint.color = android.graphics.Color.WHITE; paint.alpha = 255
             paint.isFilterBitmap = true
             c.drawBitmap(sheet, m, paint)
         }
@@ -428,7 +430,7 @@ fun CreateScreen() {
             bmp = Bitmap.createBitmap(r, 2, w, w, h, Bitmap.Config.ARGB_8888)
         }
     }
-    Column(Modifier.fillMaxSize().statusBarsPadding().padding(start = 22.dp, end = 22.dp, top = 18.dp, bottom = 96.dp)) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 22.dp, end = 22.dp, top = 18.dp, bottom = 120.dp)) {
         Text("Create", fontSize = 36.sp, fontWeight = FontWeight.Bold, color = Color.White, letterSpacing = (-0.5).sp)
         Spacer(Modifier.height(4.dp))
         Text("Turn any text or link into a Comb Code.", fontSize = 15.sp, color = Color(0xFF9FA0A8))
@@ -462,7 +464,7 @@ fun CreateScreen() {
             }
         }
         if (signOn && keys != null) Text("Signed with this device's key  ${Secure.fingerprint(keys.second)}", color = Color(0xFF9FA0A8), fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, start = 4.dp).testTag("create_fp"))
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(22.dp))
         Box(Modifier.align(Alignment.CenterHorizontally).fillMaxWidth(0.82f).aspectRatio(1f).shadow(28.dp, RoundedCornerShape(32.dp), ambientColor = Accent.copy(alpha = 0.25f), spotColor = Accent.copy(alpha = 0.25f)).clip(RoundedCornerShape(32.dp)).background(Color.White), contentAlignment = Alignment.Center) {
             val b = bmp
             if (b != null) {
@@ -477,6 +479,5 @@ fun CreateScreen() {
         }
         Spacer(Modifier.height(16.dp))
         Text("Scan it with any Comb Code reader", color = Color(0xFF7C7D85), fontSize = 14.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
-        Spacer(Modifier.weight(1f))
     }
 }
