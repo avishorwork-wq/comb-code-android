@@ -42,12 +42,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.aspectRatio
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(b: Bundle?) {
         enableEdgeToEdge(); super.onCreate(b)
+        if (android.os.Build.VERSION.SDK_INT >= 31) splashScreen.setOnExitAnimationListener { sv ->
+            sv.view.animate().alpha(0f).scaleX(1.25f).scaleY(1.25f).setDuration(450).withEndAction { sv.remove() }.start()
+        }
         setContent { MaterialTheme(colorScheme = darkColorScheme(background = Color.Black, surface = Color(0xFF111111))) { App() } }
     }
 }
@@ -69,22 +73,33 @@ private val Card = Color(0xFA0E0E10)
 fun App() {
     var tab by remember { mutableStateOf(0) }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
-        Crossfade(tab, animationSpec = androidx.compose.animation.core.tween(220), label = "tab") { if (it == 0) ScanScreen() else CreateScreen() }
-        Row(
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    val appAlpha by androidx.compose.animation.core.animateFloatAsState(if (shown) 1f else 0f, androidx.compose.animation.core.tween(500), label = "in")
+    val appScale by androidx.compose.animation.core.animateFloatAsState(if (shown) 1f else 0.94f, androidx.compose.animation.core.spring(0.75f, 200f), label = "sc")
+    val pillX by androidx.compose.animation.core.animateDpAsState(if (tab == 0) 0.dp else 116.dp, androidx.compose.animation.core.spring(0.7f, 420f), label = "pill")
+    Box(Modifier.fillMaxSize().background(Color.Black).graphicsLayer { alpha = appAlpha; scaleX = appScale; scaleY = appScale }) {
+        ScanScreen()
+        androidx.compose.animation.AnimatedVisibility(
+            visible = tab == 1, modifier = Modifier.fillMaxSize(),
+            enter = androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(420, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(300)),
+            exit = androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(300))
+        ) { Box(Modifier.fillMaxSize().background(Color.Black)) { CreateScreen() } }
+        Box(
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 18.dp)
-                .clip(RoundedCornerShape(50)).background(Color(0xE6161616)).padding(6.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                .clip(RoundedCornerShape(50)).background(Color(0xE6161616)).padding(6.dp)
         ) {
-            listOf("Scan", "Create").forEachIndexed { i, l ->
-                val sel = tab == i
-                val bg by androidx.compose.animation.animateColorAsState(if (sel) Color.White else Color.Transparent, label = "bg")
-                Box(
-                    Modifier.clip(RoundedCornerShape(50)).background(bg)
-                        .clickable { if (!sel) { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); tab = i } }
-                        .padding(horizontal = 26.dp, vertical = 12.dp),
-                    contentAlignment = Alignment.Center
-                ) { Text(l, color = if (sel) Color.Black else Color(0xFFBBBBBB), fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+            Box(Modifier.offset(x = pillX).width(112.dp).height(48.dp).clip(RoundedCornerShape(50)).background(Color.White))
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("Scan", "Create").forEachIndexed { i, l ->
+                    val sel = tab == i
+                    val tc by androidx.compose.animation.animateColorAsState(if (sel) Color.Black else Color(0xFFBBBBBB), androidx.compose.animation.core.tween(250), label = "tc")
+                    Box(
+                        Modifier.width(112.dp).height(48.dp).clip(RoundedCornerShape(50))
+                            .clickable { if (!sel) { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); tab = i } },
+                        contentAlignment = Alignment.Center
+                    ) { Text(l, color = tc, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+                }
             }
         }
     }
