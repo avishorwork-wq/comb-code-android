@@ -370,7 +370,7 @@ fun ScanScreen() {
         val txt = (reading as? Reading.Plain)?.text
         LaunchedEffect(reading0 is Reading.Bad) { badRead = reading0 is Reading.Bad }
         LaunchedEffect(base) { if (base is Reading.Locked) { delay(450); sheetOpen = true } }
-        if (sheetOpen && reading0 is Reading.Locked) PasswordSheet(reading, issuers, onOpen = { unlocked = it; sheetOpen = false }, onDismiss = { sheetOpen = false })
+        if (sheetOpen && reading0 is Reading.Locked) PasswordSheet(reading0, issuers, onOpen = { unlocked = it; sheetOpen = false }, onDismiss = { sheetOpen = false })
         LaunchedEffect(result != null) { if (result != null && base !is Reading.Locked) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) }
         val P = LocalPal.current
         var cardReady by remember { mutableStateOf(false) }
