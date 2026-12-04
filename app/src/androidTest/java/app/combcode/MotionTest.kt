@@ -28,6 +28,7 @@ class MotionTest {
         var n = 0
         fun frame() {
             rule.mainClock.advanceTimeBy(33)
+            android.util.Log.i("MOTION", "t n=" + n + " clock=" + rule.mainClock.currentTime)
             Thread.sleep(30)
             val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
             FileOutputStream(File(dir, "f%04d.png".format(n++))).use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
