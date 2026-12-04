@@ -38,7 +38,7 @@ class LongTest {
             val sc = ActivityScenario.launch<MainActivity>(Intent(ctx, MainActivity::class.java).putExtra("demo_feed", ""))
             Thread.sleep(1500)
             rule.onNodeWithTag("nav_create").performClick(); waitTag("create_text"); Thread.sleep(600)
-            rule.onNodeWithTag("create_text").performTextReplacement(words(n)); Thread.sleep(2500); shot(dir, "create_$n.png")
+            rule.onNodeWithTag("create_text").performTextReplacement(words(n)); Thread.sleep(7000); shot(dir, "create_$n.png")
             sc.close()
         }
         android.util.Log.i("LONG", "done")

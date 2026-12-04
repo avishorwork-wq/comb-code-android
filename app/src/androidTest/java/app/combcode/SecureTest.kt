@@ -88,7 +88,7 @@ class SecureTest {
         Thread.sleep(1200); shot(dir, "signed_verified.png"); sc.close()
         // tampered
         sc = launch("tampered")
-        await("sig_badge")
+        await("result_card")
         Thread.sleep(1200); shot(dir, "tampered.png"); sc.close()
         // locked + signed: sheet, wrong pw, right pw
         sc = launch("locked_signed")

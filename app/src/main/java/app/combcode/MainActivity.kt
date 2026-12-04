@@ -528,7 +528,7 @@ fun CreateScreen() {
             val sealed = withContext(kotlinx.coroutines.Dispatchers.Default) { Secure.seal(raw, if (wantLock) pwd else "", "argon2id", keys?.first, keys?.second) }
             sealing = false; sealed
         } else raw
-        val r = Native.encode(payload, -1, ecc, if (color) 0 else 1, 12)
+        val r = withContext(kotlinx.coroutines.Dispatchers.Default) { Native.encode(payload, -1, ecc, if (color) 0 else 1, 12) }
         if (r == null) { bmp = null; err = Native.lastError() } else {
             err = null
             val w = r[0]; val h = r[1]
