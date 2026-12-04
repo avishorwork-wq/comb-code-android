@@ -1,0 +1,94 @@
+package app.combcode
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
+import android.view.ViewGroup
+import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.webkit.WebViewAssetLoader
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicInteger
+
+/** Invisible compute engine: the current Comb reader running in Chrome's V8 (JIT, WASM, workers).
+ *  It never shows anything. The UI and camera are fully native. */
+@SuppressLint("SetJavaScriptEnabled")
+class ReaderEngine(private val ctx: Context, parent: ViewGroup) {
+    data class Result(val ok: Boolean, val json: String, val ms: Long)
+
+    private val main = Handler(Looper.getMainLooper())
+    private val web: WebView
+    private var frame: ByteArray = ByteArray(0)
+    private val ids = AtomicInteger()
+    private val pending = HashMap<Int, (Result) -> Unit>()
+    private val started = HashMap<Int, Long>()
+    @Volatile var ready = false
+
+    private val loader = WebViewAssetLoader.Builder()
+        .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(ctx)).build()
+
+    init {
+        web = WebView(ctx).apply {
+            layoutParams = ViewGroup.LayoutParams(1, 1)
+            alpha = 0f
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false
+            addJavascriptInterface(Bridge(), "Android")
+            webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
+                    val p = r.url.path ?: ""
+                    if (p == "/assets/frame.bin") {
+                        val f = frame
+                        return WebResourceResponse("application/octet-stream", null, 200, "OK",
+                            mapOf("Access-Control-Allow-Origin" to "*", "Cache-Control" to "no-store"), ByteArrayInputStream(f))
+                    }
+                    val resp = loader.shouldInterceptRequest(r.url)
+                    if (resp != null && resp.statusCode == 404) return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+                    return resp
+                }
+                override fun onPageFinished(v: WebView, url: String) {
+                    v.evaluateJavascript("typeof AsyncPrismReader") { r -> if (r?.contains("object") == true) { ready = true } }
+                }
+            }
+            loadUrl("https://appassets.androidplatform.net/assets/engine.html")
+        }
+        parent.addView(web)
+    }
+
+    private inner class Bridge {
+        @JavascriptInterface fun done(id: Int, json: String, ok: Boolean) {
+            val t0 = started.remove(id) ?: 0L
+            val cb = synchronized(pending) { pending.remove(id) }
+            val r = Result(ok, json, System.currentTimeMillis() - t0)
+            main.post { cb?.invoke(r) }
+        }
+    }
+
+    /** One frame in flight at a time is the caller's job. Bitmap must be ARGB_8888. */
+    fun decode(bmp: Bitmap, cb: (Result) -> Unit) {
+        val buf = ByteBuffer.allocate(bmp.byteCount)
+        bmp.copyPixelsToBuffer(buf)
+        val w = bmp.width; val h = bmp.height
+        val id = ids.incrementAndGet()
+        synchronized(pending) { pending[id] = cb }
+        started[id] = System.currentTimeMillis()
+        frame = buf.array()
+        val js = """(async()=>{try{
+          const r=await fetch('/assets/frame.bin?i=$id');const b=new Uint8ClampedArray(await r.arrayBuffer());
+          const img=new ImageData(b,$w,$h);
+          const res=await AsyncPrismReader.read(img);
+          Android.done($id,JSON.stringify(res,(k,v)=>(v instanceof Uint8Array||v instanceof Uint8ClampedArray)?Array.from(v):v),true);
+        }catch(e){Android.done($id,String(e&&e.message||e),false)}})()"""
+        main.post { web.evaluateJavascript(js, null) }
+    }
+
+    fun destroy() { web.destroy() }
+}

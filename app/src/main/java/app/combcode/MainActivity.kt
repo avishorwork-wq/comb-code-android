@@ -10,6 +10,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
+import android.util.Size
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.Crossfade
@@ -74,19 +78,46 @@ fun ScanScreen() {
         return
     }
     val owner = LocalLifecycleOwner.current
+    var status by remember { mutableStateOf("Point at a Comb Code") }
+    var result by remember { mutableStateOf<String?>(null) }
+    val engineRef = remember { arrayOfNulls<ReaderEngine>(1) }
+    val busy = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    DisposableEffect(Unit) { onDispose { engineRef[0]?.destroy(); engineRef[0] = null } }
     Box(Modifier.fillMaxSize()) {
         AndroidView(modifier = Modifier.fillMaxSize(), factory = { c ->
+            val root = android.widget.FrameLayout(c)
             val pv = PreviewView(c).apply { implementationMode = PreviewView.ImplementationMode.PERFORMANCE; scaleType = PreviewView.ScaleType.FILL_CENTER }
+            root.addView(pv, android.widget.FrameLayout.LayoutParams(-1, -1))
+            val engine = ReaderEngine(c, root); engineRef[0] = engine
             val fut = ProcessCameraProvider.getInstance(c)
             fut.addListener({
                 val p = fut.get()
                 val prev = Preview.Builder().build().also { it.setSurfaceProvider(pv.surfaceProvider) }
+                val ana = ImageAnalysis.Builder()
+                    .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .setResolutionSelector(ResolutionSelector.Builder().setResolutionStrategy(
+                        ResolutionStrategy(Size(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build())
+                    .build()
+                ana.setAnalyzer(ContextCompat.getMainExecutor(c).let { java.util.concurrent.Executors.newSingleThreadExecutor() }) { img ->
+                    if (!engine.ready || !busy.compareAndSet(false, true)) { img.close(); return@setAnalyzer }
+                    val rot = img.imageInfo.rotationDegrees
+                    var bmp = img.toBitmap(); img.close()
+                    if (rot != 0) { val m = android.graphics.Matrix().apply { postRotate(rot.toFloat()) }; bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, false) }
+                    engine.decode(bmp) { r ->
+                        busy.set(false)
+                        if (r.ok) { result = r.json.take(400); status = "Read in ${r.ms} ms" } else status = "Searching... (${r.json.take(40)})"
+                    }
+                }
                 p.unbindAll()
-                p.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, prev)
+                p.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, prev, ana)
             }, ContextCompat.getMainExecutor(c))
-            pv
+            root
         })
-        Text("Reader coming in the next build", color = Color.White, modifier = Modifier.align(Alignment.BottomCenter).padding(24.dp))
+        Column(Modifier.align(Alignment.BottomCenter).padding(24.dp)) {
+            Text(status, color = Color.White)
+            result?.let { Text(it, color = Color.White, fontSize = 13.sp) }
+        }
     }
 }
 
