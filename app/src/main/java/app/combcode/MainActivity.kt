@@ -202,6 +202,7 @@ fun ScanScreen() {
     val camRef = remember { arrayOfNulls<androidx.camera.core.Camera>(1) }
     val tunerRef = remember { arrayOfNulls<CamTuner>(1) }
     var quad by remember { mutableStateOf<FloatArray?>(null) }
+    var badRead by remember { mutableStateOf(false) }
     LaunchedEffect(result != null) { if (result == null) quad = null }
     var tapPt by remember { mutableStateOf<Offset?>(null) }
     val tapAnim = remember { Animatable(0f) }
@@ -300,7 +301,7 @@ fun ScanScreen() {
         // contrast scrims
         Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(180.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent))))
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(340.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))))
-        Reticle(locked = result != null, box = box, quad = quad)
+        Reticle(locked = result != null, box = box, quad = quad, bad = badRead)
         tapPt?.let { tp -> Canvas(Modifier.fillMaxSize()) { val r = 44.dp.toPx() * (1.35f - 0.35f * tapAnim.value); drawCircle(Color.White.copy(alpha = (1f - tapAnim.value * 0.4f) * (if (tapAnim.value > 0.98f) 0.5f else 1f)), r, tp, style = androidx.compose.ui.graphics.drawscope.Stroke(2.5.dp.toPx())) } }
         val pulse by animateFloatAsState(if (result != null) 0f else 0f, label = "x")
         val edge = remember { Animatable(0f) }
@@ -336,6 +337,7 @@ fun ScanScreen() {
         val base = remember(result) { result?.let { r -> decodedBytes(r)?.let { SecureReader.interpret(it, issuers) } ?: Reading.Plain(decodedText(r) ?: r, SigInfo.none) } }
         val reading = unlocked ?: base
         val txt = (reading as? Reading.Plain)?.text
+        LaunchedEffect(reading is Reading.Bad) { badRead = reading is Reading.Bad }
         LaunchedEffect(base) { if (base is Reading.Locked) { delay(450); sheetOpen = true } }
         if (sheetOpen && reading is Reading.Locked) PasswordSheet(reading, issuers, onOpen = { unlocked = it; sheetOpen = false }, onDismiss = { sheetOpen = false })
         LaunchedEffect(result != null) { if (result != null && base !is Reading.Locked) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) }
@@ -356,7 +358,7 @@ fun ScanScreen() {
                     Spacer(Modifier.weight(1f))
                     Text("Rescan", color = Color(0xFF9FA0A8), fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { result = null; status = "Point at a Comb Code" }.padding(horizontal = 10.dp, vertical = 6.dp))
                 }
-                if (reading != null && reading.sig.state != SigInfo.NONE) { Spacer(Modifier.height(12.dp)); SigBadge(reading.sig) }
+                if (reading != null && reading !is Reading.Bad && reading.sig.state != SigInfo.NONE) { Spacer(Modifier.height(12.dp)); SigBadge(reading.sig) }
                 Spacer(Modifier.height(12.dp))
                 val c = LocalContext.current
                 if (reading is Reading.Locked) {
@@ -364,9 +366,27 @@ fun ScanScreen() {
                     Spacer(Modifier.height(18.dp))
                     PillButton("Enter password", primary = true, modifier = Modifier.fillMaxWidth()) { sheetOpen = true }
                 } else if (reading is Reading.Bad) {
-                    Text(reading.msg, color = Bad, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(18.dp))
-                    PillButton("Scan again", primary = true, modifier = Modifier.fillMaxWidth()) { result = null; status = "Point at a Comb Code" }
+                    val inval = reading.sig.state == SigInfo.INVALID
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(36.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Bad.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+                            Canvas(Modifier.size(13.dp)) {
+                                val w = 2.4.dp.toPx()
+                                drawLine(Bad, Offset(0f, 0f), Offset(size.width, size.height), w, androidx.compose.ui.graphics.StrokeCap.Round)
+                                drawLine(Bad, Offset(size.width, 0f), Offset(0f, size.height), w, androidx.compose.ui.graphics.StrokeCap.Round)
+                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(if (inval) "Not verified" else "Can't open this code", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
+                            Text(if (inval) "This code was changed after it was signed." else reading.msg, color = Color(0xFF9FA0A8), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 2)
+                        }
+                    }
+                    if (inval && reading.sig.fp.isNotEmpty()) {
+                        Spacer(Modifier.height(12.dp))
+                        Text("Signer " + reading.sig.fp, color = Color(0xFF8C8D95), fontSize = 12.sp, letterSpacing = 0.4.sp, modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0x14FFFFFF)).padding(horizontal = 10.dp, vertical = 5.dp))
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    PillButton("Scan again", modifier = Modifier.fillMaxWidth()) { result = null; status = "Point at a Comb Code" }
                 } else if (txt != null && Payloads.parse(txt) != null) {
                     val pp = Payloads.parse(txt)!!
                     Text(pp.label, color = Color(0xFF9FA0A8), fontSize = 14.sp)
@@ -412,7 +432,7 @@ fun quadOf(json: String, fw: Int, fh: Int): FloatArray? = try {
 } catch (e: Exception) { null }
 
 @Composable
-fun Reticle(locked: Boolean, box: FloatArray?, quad: FloatArray?) {
+fun Reticle(locked: Boolean, box: FloatArray?, quad: FloatArray?, bad: Boolean = false) {
     val inf = rememberInfiniteTransition(label = "r")
     val ph by inf.animateFloat(0f, (2 * Math.PI).toFloat(), infiniteRepeatable(tween(9000, easing = LinearEasing)), label = "ph")
     var vw by remember { mutableStateOf(0f) }; var vh by remember { mutableStateOf(0f) }
@@ -444,7 +464,7 @@ fun Reticle(locked: Boolean, box: FloatArray?, quad: FloatArray?) {
     val spec: FiniteAnimationSpec<Float> = if (tracked) spring(0.55f, 650f) else spring(0.9f, 220f)
     val jit by animateFloatAsState(if (tracked) 0f else 1f, tween(250), label = "jit")
     val a = List(8) { animateFloatAsState(t[it], spec, label = "p$it").value }
-    val col by animateColorAsState(if (locked) Accent else Color.White.copy(alpha = if (tracked) 1f else 0.78f), tween(180), label = "c")
+    val col by animateColorAsState(if (bad) Bad else if (locked) Accent else Color.White.copy(alpha = if (tracked) 1f else 0.78f), tween(180), label = "c")
     Canvas(Modifier.fillMaxSize().onSizeChanged { vw = it.width.toFloat(); vh = it.height.toFloat() }) {
         if (vw <= 0f) return@Canvas
         val amp = 3.5.dp.toPx() * jit
