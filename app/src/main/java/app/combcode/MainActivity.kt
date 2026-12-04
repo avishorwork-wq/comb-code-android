@@ -101,7 +101,7 @@ fun ScanScreen() {
     }
     val owner = LocalLifecycleOwner.current
     var status by remember { mutableStateOf("Point at a Comb Code") }
-    var result by remember { mutableStateOf<String?>(null) }
+    var result by remember { mutableStateOf<String?>(if (ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) (ctx as? android.app.Activity)?.intent?.getStringExtra("demo_result") else null) }
     val engineRef = remember { arrayOfNulls<ReaderEngine>(1) }
     val camRef = remember { arrayOfNulls<androidx.camera.core.Camera>(1) }
     var torch by remember { mutableStateOf(false) }

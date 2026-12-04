@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euxo pipefail
+if [ -f shots.flag ]; then bash ci-shots.sh; exit 0; fi
 export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
 PKG=app.combcode.scanner
 echo "sdk.dir=$ANDROID_HOME" > local.properties
