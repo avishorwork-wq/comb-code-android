@@ -119,18 +119,16 @@ class TuneTest {
                 engine!!.locateGate(b) { bb = it; l.countDown() }; l.await(20, java.util.concurrent.TimeUnit.SECONDS); gm.add((System.nanoTime() - a) / 1_000_000); if (bb != null) boxed++ }
             Log.i("TUNE", "RESULT gate $k roundtrip_ms=$gm boxed=$boxed/5")
         }
-        run { val l = java.util.concurrent.CountDownLatch(1); var out = ""
-            engine!!.evalDebug("(function(){try{return JSON.stringify({t:typeof PrismBoundedWorker,s:typeof (typeof PrismBoundedWorker!=='undefined'&&PrismBoundedWorker.stop),w:typeof window.PrismBoundedWorker,a:typeof AsyncPrismReader})}catch(e){return 'ERR '+e.message}})()") { out = it; l.countDown() }
-            l.await(10, java.util.concurrent.TimeUnit.SECONDS); Log.i("TUNE", "RESULT jsprobe $out") }
         // watchdog: a slow frame is stopped at 1.5 s and the next good frame reads right after
         run { val st = mk("stripes"); val good0 = frame()
             repeat(3) {
                 val l = java.util.concurrent.CountDownLatch(1); var r1: ReaderEngine.Result? = null; val a = System.nanoTime()
                 engine!!.decode(st, 1500L) { r1 = it; l.countDown() }; l.await(20, java.util.concurrent.TimeUnit.SECONDS)
                 val t1 = (System.nanoTime() - a) / 1_000_000
+                val tr = System.nanoTime(); while (engine?.ready != true && System.nanoTime() - tr < 30e9) Thread.sleep(5); val readyMs = (System.nanoTime() - tr) / 1_000_000
                 val l2 = java.util.concurrent.CountDownLatch(1); var r2: ReaderEngine.Result? = null; val a2 = System.nanoTime()
                 engine!!.decode(good0, 1500L) { r2 = it; l2.countDown() }; l2.await(20, java.util.concurrent.TimeUnit.SECONDS)
-                Log.i("TUNE", "RESULT watchdog slow_frame_ms=$t1 ok1=${r1?.ok} msg=${r1?.json?.take(40)} | next_good_ms=${(System.nanoTime() - a2) / 1_000_000} ok2=${r2?.ok}")
+                Log.i("TUNE", "RESULT watchdog slow_frame_ms=$t1 ok1=${r1?.ok} msg=${r1?.json?.take(40)} | ready_after_ms=$readyMs next_good_ms=${(System.nanoTime() - a2) / 1_000_000} ok2=${r2?.ok}")
             } }
         // good frame: gate + decode vs decode alone
         val good = frame()

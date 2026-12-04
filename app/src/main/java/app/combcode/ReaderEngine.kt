@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.Handler
+import android.util.Log
 import android.os.Looper
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
@@ -20,11 +21,11 @@ import java.util.concurrent.atomic.AtomicInteger
 /** Invisible compute engine: the current Comb reader running in Chrome's V8 (JIT, WASM, workers).
  *  It never shows anything. The UI and camera are fully native. */
 @SuppressLint("SetJavaScriptEnabled")
-class ReaderEngine(private val ctx: Context, parent: ViewGroup) {
+class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
     data class Result(val ok: Boolean, val json: String, val ms: Long)
 
     private val main = Handler(Looper.getMainLooper())
-    private val web: WebView
+    private lateinit var web: WebView
     private var frame: ByteArray = ByteArray(0)
     private val ids = AtomicInteger()
     private val pending = HashMap<Int, (Result) -> Unit>()
@@ -36,7 +37,9 @@ class ReaderEngine(private val ctx: Context, parent: ViewGroup) {
     private val loader = WebViewAssetLoader.Builder()
         .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(ctx)).build()
 
-    init {
+    init { build() }
+
+    private fun build() {
         web = WebView(ctx).apply {
             layoutParams = ViewGroup.LayoutParams(1, 1)
             alpha = 0f
@@ -63,6 +66,16 @@ class ReaderEngine(private val ctx: Context, parent: ViewGroup) {
             loadUrl("https://appassets.androidplatform.net/assets/engine.html")
         }
         parent.addView(web)
+    }
+
+    /** Hard cancel: the reader's script cannot be interrupted from outside (it blocks its own thread), so drop the whole engine and start a fresh one. Pending frames fail at once. */
+    fun restart() {
+        ready = false
+        val old = web
+        val cbs = synchronized(pending) { val c = pending.values.toList(); pending.clear(); c }
+        synchronized(gates) { gates.clear() }
+        build()
+        main.post { parent.removeView(old); old.destroy(); cbs.forEach { it(Result(false, "Read stopped: engine restarted", 0)) } }
     }
 
     private inner class Bridge {
@@ -100,7 +113,7 @@ class ReaderEngine(private val ctx: Context, parent: ViewGroup) {
         }catch(e){Android.done($id,String(e&&e.message||e),false)}})()"""
         main.post { web.evaluateJavascript(js, null) }
         // watchdog: a frame that does not read within maxMs is stopped inside the reader, so the next frame is never stuck behind it
-        if (maxMs > 0) main.postDelayed({ if (synchronized(pending) { pending.containsKey(id) }) web.evaluateJavascript("try{PrismBoundedWorker.stop()}catch(e){}", null) }, maxMs)
+        if (maxMs > 0) main.postDelayed({ if (synchronized(pending) { pending.containsKey(id) }) { restart(); Log.i("ENGINE", "slow frame $id cancelled by restart") } }, maxMs)
     }
 
     fun evalDebug(js: String, cb: (String) -> Unit) { main.post { web.evaluateJavascript(js) { cb(it ?: "null") } } }
