@@ -36,3 +36,8 @@ CI note: default ci-parity.sh run now executes ALL ParityTest methods (A, B, NoG
 3. Create screenshots at 1000/3000 chars. Status bar icon flip and keyboard animation unverified. "Too long for one code" centering not visually confirmed.
 4. Release checklist: Play content rating before upload; release notes disclose the hidden engine; no Play entry until Avi's go; S24+ test only on his go.
 5. Owed to main: results of the cap-6 A/B run and flat-skip run (wakes 18:22 and 18:45).
+
+
+## Update Dec 4 22:20 IST (successor)
+Gate diagnostic DONE (run 47406140718, theme 20ceed4, emulator, interleaved, same 772): N (no gate) 719 and 722; B (flat skip + gate + 6 s cap) 725 and 718; 0 wrong in all four. So gate cost is not shown: B vs N is within the +-5 variance floor. Gate stays. To rerun: touch gate.flag (runs NoGate, Prod, NoGate2, Prod2).
+Next: shots run (shots.flag), then reader early-out branch.
