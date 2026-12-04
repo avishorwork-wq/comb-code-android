@@ -26,6 +26,10 @@ widget.flag (ci-widget.sh), then trackonly.flag (TuneTest, TrackTest, AnimTest),
 - Reader on no-code frames: 6-10 s. Hard restart cancel: engine back in 1.1-1.2 s, spare ready at once.
 - Widget in Comb: verified on emulator (pin, tap, notification, type, morph 1.1 s, notification gone); sizes 98-100% fill at 8 sizes x 4 densities. Not verified: S24+ launcher, drag-resize in Comb.
 
+## Latest diagnostics (Dec 4 20:00 IST, run 47381066189, theme b3bf15a, slow runner)
+One job, four passes over the same 772 scenes: A decode-only 670 reads; A2 (same again) 672; N (no gate, 6 s cap+restart) 676; B (flat skip + gate + 6 s cap) 664. 0 wrong in all. Flips vs A: A2 lost 4 gained 6 (pure run-to-run variance); N lost 10 gained 16; B lost 16 gained 10. So reader variance alone is about +-5 reads; the cap/restart path can even gain reads (fresh engine) on a slow runner; B is 12 below N, which is the only difference of the gate call + flat check. Inconclusive about a small gate effect (PrismRoi.bbox called in the same engine before decode). Next: run B vs N on a quieter pairing, or call the gate in the spare engine only / skip the gate when the spare is warm, and compare. Join script: parse PARITY/PARITYB/PARITYN/PARITYC lines in parity-results/parity.log by scene name (strip backslashes). Earlier same-run results: cap 6 s run 47368545398: A 725, B 726; flat-skip run 47371731526: A 718, B 716.
+CI note: default ci-parity.sh run now executes ALL ParityTest methods (A, B, NoGate, A2) = ~60 min on the runner. Use ParityTest#scenes only for a quick A.
+
 ## Open items
 1. Reader early-out (authorised by main, overnight, own branch). Reader = assets/engine.html, AsyncPrismReader.read, a chain of ~27 variants (chain0 list). Idea: per-variant instrumentation of whether the locator ever finds a candidate; abort when none after N variants. Ship ONLY if: decode-only 772 loses zero reads vs unmodified reader on the same runner (run A of both in one job), 0 wrong, golden 738/0 bit-exact.
 2. Merged-tree full parity and shots (light and dark) once A/B is clean. Restore shots.flag for ci-shots.sh.
