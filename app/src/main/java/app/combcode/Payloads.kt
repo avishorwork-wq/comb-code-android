@@ -51,6 +51,11 @@ object Payloads {
         }
     }
 
+    private fun qp(t: String, k: String): String? {
+        for (p in t.substringAfter('?', "").split('&')) { val i = p.indexOf('='); if (i > 0 && p.substring(0, i).equals(k, true)) return Uri.decode(p.substring(i + 1)) }
+        return null
+    }
+
     private fun go(i: Intent): (Context) -> Unit = { c ->
         try { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { android.widget.Toast.makeText(c, "No app can open this", android.widget.Toast.LENGTH_SHORT).show() }
     }
@@ -80,15 +85,14 @@ object Payloads {
             var num = rest; var msg = ""
             val q = rest.indexOf('?'); val c = rest.indexOf(':')
             if (c >= 0 && (q < 0 || c < q)) { num = rest.substring(0, c); msg = rest.substring(c + 1) }
-            else if (q >= 0) { num = rest.substring(0, q); msg = Uri.parse("sms:x" + rest.substring(q)).getQueryParameter("body") ?: "" }
+            else if (q >= 0) { num = rest.substring(0, q); msg = qp(rest, "body") ?: "" }
             val i = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(num))).putExtra("sms_body", msg)
             return Parsed("sms", "Text message", num, msg, "Text", go(i))
         }
         if (u.startsWith("MAILTO:")) {
-            val uri = Uri.parse(t)
             val to = t.substring(7).substringBefore('?')
-            val sub = uri.getQueryParameter("subject") ?: ""
-            val i = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + to)).putExtra(Intent.EXTRA_SUBJECT, sub).putExtra(Intent.EXTRA_TEXT, uri.getQueryParameter("body") ?: "")
+            val sub = qp(t, "subject") ?: ""
+            val i = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + to)).putExtra(Intent.EXTRA_SUBJECT, sub).putExtra(Intent.EXTRA_TEXT, qp(t, "body") ?: "")
             return Parsed("email", "Email", to, sub, "Email", go(i))
         }
         if (u.startsWith("MATMSG:")) {
@@ -136,7 +140,7 @@ object Payloads {
         val sch = t.substringBefore(':').lowercase()
         if (sch in crypto && t.contains(':')) {
             val addr = t.substringAfter(':').substringBefore('?')
-            val amt = Uri.parse(t).getQueryParameter("amount")
+            val amt = qp(t, "amount")
             return Parsed("crypto", sch.replaceFirstChar { it.uppercase() } + " payment", addr, if (amt != null) "Amount $amt" else "", "Open wallet", go(Intent(Intent.ACTION_VIEW, Uri.parse(t))))
         }
         if (u.startsWith("MARKET://") || (u.startsWith("HTTP") && t.contains("play.google.com/store/apps"))) {
