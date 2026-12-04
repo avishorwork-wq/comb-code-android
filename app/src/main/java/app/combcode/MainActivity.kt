@@ -299,7 +299,7 @@ fun ScanScreen() {
                     val tuner = tunerRef[0]; val bx = box
                     // gate: locator first (about 20 ms). No code area -> rejected right away. A code the locator cannot box (very large) still gets a decode, at most once per 1.5 s.
                     val decodeIt = {
-                        engine.decode(bmp, 1500L) { r ->
+                        engine.decode(bmp, 4500L) { r ->
                             if (!r.ok) failN++ else failN = 0
                             busy.set(false)
                             if (r.ok) { quad = quadOf(r.json, bmp.width, bmp.height); quad?.let { tracker.start(it) }; result = r.json; status = "Read in ${r.ms} ms" } else status = "Searching... (${r.json.take(40)})"

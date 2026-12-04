@@ -28,7 +28,7 @@ adb shell "run-as $PKG sh -c 'mkdir -p files/ts && cp -r /data/local/tmp/ts/. fi
 adb shell "run-as $PKG ls files/ts | head -5"
 adb logcat -c
 set +e
-gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace -Pandroid.testInstrumentationRunnerArguments.class=app.combcode.ParityTest,app.combcode.SmokeTest
+gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace -Pandroid.testInstrumentationRunnerArguments.class=$( [ -f bonly.flag ] && echo app.combcode.ParityTest#scenesProd || echo app.combcode.ParityTest,app.combcode.SmokeTest )
 set -e
 mkdir -p out
 adb logcat -d -s PARITY:I PARITY_SUMMARY:I PARITYB:I PARITYB_SUMMARY:I > out/parity.log || true
