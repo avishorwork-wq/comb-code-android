@@ -25,22 +25,26 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
     data class Result(val ok: Boolean, val json: String, val ms: Long)
 
     private val main = Handler(Looper.getMainLooper())
-    private lateinit var web: WebView
+    private class Slot(val web: WebView) { @Volatile var ready = false }
+    private lateinit var slot: Slot
+    private var spare: Slot? = null
+    private val web: WebView get() = slot.web
     private var frame: ByteArray = ByteArray(0)
     private val ids = AtomicInteger()
     private val pending = HashMap<Int, (Result) -> Unit>()
     private val started = HashMap<Int, Long>()
     private val gates = HashMap<Int, (FloatArray?) -> Unit>()
-    @Volatile var ready = false
+    val ready: Boolean get() = ::slot.isInitialized && slot.ready
     @Volatile var onBox: ((FloatArray?) -> Unit)? = null
 
     private val loader = WebViewAssetLoader.Builder()
         .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(ctx)).build()
 
-    init { build() }
+    init { slot = build() }
 
-    private fun build() {
-        web = WebView(ctx).apply {
+    private fun build(): Slot {
+        val holder = arrayOfNulls<Slot>(1)
+        val w = WebView(ctx).apply {
             layoutParams = ViewGroup.LayoutParams(1, 1)
             alpha = 0f
             settings.javaScriptEnabled = true
@@ -60,40 +64,29 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
                     return resp
                 }
                 override fun onPageFinished(v: WebView, url: String) {
-                    v.evaluateJavascript("typeof AsyncPrismReader") { r -> if (r?.contains("object") == true) { ready = true } }
+                    v.evaluateJavascript("typeof AsyncPrismReader") { r -> if (r?.contains("object") == true) {
+                        holder[0]?.ready = true
+                        v.evaluateJavascript("try{PrismBoundedWorker.warm()}catch(e){}", null)
+                        if (holder[0] === slot && spare == null) main.postDelayed({ if (spare == null && holder[0] === slot) spare = build() }, 1500)   // warm spare for instant failover
+                    } }
                 }
             }
             loadUrl("https://appassets.androidplatform.net/assets/engine.html")
         }
-        parent.addView(web)
+        parent.addView(w)
+        return Slot(w).also { holder[0] = it }
     }
 
     /** Hard cancel: the reader's script cannot be interrupted from outside (it blocks its own thread), so drop the whole engine and start a fresh one. Pending frames fail at once. */
     fun restart() {
-        ready = false
-        val old = web
+        val old = slot
         val cbs = synchronized(pending) { val c = pending.values.toList(); pending.clear(); c }
         synchronized(gates) { gates.clear() }
-        build()
-        main.post { parent.removeView(old); old.destroy(); cbs.forEach { it(Result(false, "Read stopped: engine restarted", 0)) } }
-    }
-
-    private inner class Bridge {
-        @JavascriptInterface fun box(fw: Int, fh: Int, sx: Int, sy: Int, bw: Int, bh: Int) {
-            val b = if (bw > 0 && bh > 0) floatArrayOf(sx.toFloat(), sy.toFloat(), bw.toFloat(), bh.toFloat(), fw.toFloat(), fh.toFloat()) else null
-            main.post { onBox?.invoke(b) }
-        }
-        @JavascriptInterface fun gate(id: Int, fw: Int, fh: Int, sx: Int, sy: Int, bw: Int, bh: Int, ms: Int) {
-            val b = if (bw > 0 && bh > 0) floatArrayOf(sx.toFloat(), sy.toFloat(), bw.toFloat(), bh.toFloat(), fw.toFloat(), fh.toFloat()) else null
-            val cb = synchronized(gates) { gates.remove(id) }
-            main.post { onBox?.invoke(b); cb?.invoke(b) }
-        }
-        @JavascriptInterface fun done(id: Int, json: String, ok: Boolean) {
-            val t0 = started.remove(id) ?: 0L
-            val cb = synchronized(pending) { pending.remove(id) }
-            val r = Result(ok, json, System.currentTimeMillis() - t0)
-            main.post { cb?.invoke(r) }
-        }
+        val sp = spare; spare = null
+        slot = if (sp != null && sp.ready) sp else build()   // the warm spare takes over at once; otherwise a fresh engine (about 1.2 s)
+        Log.i("ENGINE", "restart, spare used=${sp != null && sp.ready}")
+        main.post { parent.removeView(old.web); old.web.destroy(); cbs.forEach { it(Result(false, "Read stopped: engine restarted", 0)) } }
+        main.postDelayed({ if (spare == null && slot.ready) spare = build() }, 800)
     }
 
     /** One frame in flight at a time is the caller's job. Bitmap must be ARGB_8888. */
@@ -148,5 +141,5 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
         main.post { web.evaluateJavascript(js, null) }
     }
 
-    fun destroy() { web.destroy() }
+    fun destroy() { web.destroy(); spare?.web?.destroy(); spare = null }
 }

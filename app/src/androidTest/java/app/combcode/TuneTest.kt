@@ -119,6 +119,7 @@ class TuneTest {
                 engine!!.locateGate(b) { bb = it; l.countDown() }; l.await(20, java.util.concurrent.TimeUnit.SECONDS); gm.add((System.nanoTime() - a) / 1_000_000); if (bb != null) boxed++ }
             Log.i("TUNE", "RESULT gate $k roundtrip_ms=$gm boxed=$boxed/5")
         }
+        Thread.sleep(3000)   // let the first spare warm up
         // watchdog: a slow frame is stopped at 1.5 s and the next good frame reads right after
         run { val st = mk("stripes"); val good0 = frame()
             repeat(3) {
@@ -129,6 +130,7 @@ class TuneTest {
                 val l2 = java.util.concurrent.CountDownLatch(1); var r2: ReaderEngine.Result? = null; val a2 = System.nanoTime()
                 engine!!.decode(good0, 1500L) { r2 = it; l2.countDown() }; l2.await(20, java.util.concurrent.TimeUnit.SECONDS)
                 Log.i("TUNE", "RESULT watchdog slow_frame_ms=$t1 ok1=${r1?.ok} msg=${r1?.json?.take(40)} | ready_after_ms=$readyMs next_good_ms=${(System.nanoTime() - a2) / 1_000_000} ok2=${r2?.ok}")
+                Thread.sleep(3500)   // time for the next warm spare to be built
             } }
         // good frame: gate + decode vs decode alone
         val good = frame()
