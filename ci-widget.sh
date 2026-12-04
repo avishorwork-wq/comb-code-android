@@ -6,13 +6,13 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 gradle :app:installDebug --no-daemon || exit 1
 mkdir -p out; set +e
 adb shell wm size 1080x2400; adb shell wm density 420
-adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
+adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS; adb shell pm grant $PKG android.permission.CAMERA
 # 1. the exact bitmaps pushed to the widget, with timings
 gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true -Pandroid.testInstrumentationRunnerArguments.package=app.combcode.widget > out/gradle_morph.log 2>&1
 adb logcat -d -s CELL:I SIZE:I AndroidRuntime:E > out/morph.log
 adb exec-out run-as $PKG tar c files/frames files/sizes > out/frames.tar
 # 2. the real thing on the launcher: pin widget, tap it, notification, type, send
-adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
+adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS; adb shell pm grant $PKG android.permission.CAMERA
 adb shell input keyevent KEYCODE_HOME; sleep 2
 adb logcat -c
 adb shell screenrecord --size 540x1200 --bit-rate 8000000 --time-limit 60 /sdcard/e2e.mp4 &
