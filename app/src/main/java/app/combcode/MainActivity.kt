@@ -18,6 +18,9 @@ import android.util.Size
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -67,7 +70,15 @@ class MainActivity : ComponentActivity() {
         if (android.os.Build.VERSION.SDK_INT >= 31) splashScreen.setOnExitAnimationListener { sv ->
             sv.animate().alpha(0f).scaleX(1.25f).scaleY(1.25f).setDuration(450).withEndAction { sv.remove() }.start()
         }
-        setContent { MaterialTheme(colorScheme = darkColorScheme(background = Color.Black, surface = Color(0xFF111111))) { App() } }
+        setContent {
+            val dbg = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+            val forced = if (dbg) intent.getStringExtra("demo_theme") else null
+            val dark = when (forced) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
+            val pal = animatedPal(if (dark) DarkPal else LightPal)
+            CompositionLocalProvider(LocalPal provides pal) {
+                MaterialTheme(colorScheme = if (dark) darkColorScheme(background = Color.Black, surface = Color(0xFF111111)) else lightColorScheme(background = LightPal.bg, surface = Color.White)) { App() }
+            }
+        }
     }
 }
 
@@ -99,18 +110,21 @@ fun App() {
     val appScale by animateFloatAsState(if (shown) 1f else 0.96f, tween(620, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)), label = "sc")
     val p by animateFloatAsState(if (tab == 1) 1f else 0f, tween(300, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)), label = "page")
     val pillX = 120.dp * p
-    Box(Modifier.fillMaxSize().background(Color.Black).graphicsLayer { alpha = appAlpha; scaleX = appScale; scaleY = appScale }) {
+    val P = LocalPal.current
+    val view0 = androidx.compose.ui.platform.LocalView.current
+    SideEffect { (view0.context as? android.app.Activity)?.window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view0).isAppearanceLightStatusBars = (tab == 1 && !P.dark) } }
+    Box(Modifier.fillMaxSize().background(P.bg).graphicsLayer { alpha = appAlpha; scaleX = appScale; scaleY = appScale }) {
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = (1f - p / 0.35f).coerceIn(0f, 1f) }) { ScanScreen() }
-        if (p > 0.001f) Box(Modifier.fillMaxSize().graphicsLayer { val a = ((p - 0.3f) / 0.7f).coerceIn(0f, 1f); alpha = a; val s = 0.94f + 0.06f * a; scaleX = s; scaleY = s }.background(Color.Black)) { CreateScreen() }
+        if (p > 0.001f) Box(Modifier.fillMaxSize().graphicsLayer { val a = ((p - 0.3f) / 0.7f).coerceIn(0f, 1f); alpha = a; val s = 0.94f + 0.06f * a; scaleX = s; scaleY = s }.background(P.bg)) { CreateScreen() }
         Box(
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 18.dp)
-                .clip(RoundedCornerShape(50)).background(Color(0xD0121214)).border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(50)).padding(5.dp)
+                .clip(RoundedCornerShape(50)).background(P.pillBg).border(1.dp, P.border, RoundedCornerShape(50)).padding(5.dp)
         ) {
-            Box(Modifier.offset(x = pillX).width(116.dp).height(46.dp).clip(RoundedCornerShape(50)).background(Color.White))
+            Box(Modifier.offset(x = pillX).width(116.dp).height(46.dp).clip(RoundedCornerShape(50)).background(P.pillThumb))
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf("Scan", "Create").forEachIndexed { i, l ->
                     val sel = tab == i
-                    val tc by animateColorAsState(if (sel) Color.Black else Color(0xFFB4B4BA), tween(260), label = "tc")
+                    val tc by animateColorAsState(if (sel) P.pillSel else P.pillOff, tween(260), label = "tc")
                     Box(
                         Modifier.width(116.dp).height(46.dp).clip(RoundedCornerShape(50)).testTag(if (i == 0) "nav_scan" else "nav_create")
                             .clickable { if (!sel) { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); tab = i } },
@@ -124,8 +138,9 @@ fun App() {
 
 @Composable
 fun PillButton(label: String, primary: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(modifier.clip(RoundedCornerShape(50)).background(if (primary) Accent else Color(0xFF2A2A2E)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 14.dp), contentAlignment = Alignment.Center) {
-        Text(label, color = if (primary) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+    val P = LocalPal.current
+    Box(modifier.clip(RoundedCornerShape(50)).background(if (primary) Accent else P.btn).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 14.dp), contentAlignment = Alignment.Center) {
+        Text(label, color = if (primary) Color.Black else P.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 }
 
@@ -207,7 +222,7 @@ fun ScanScreen() {
     LaunchedEffect(result != null) { if (result == null) quad = null }
     var tapPt by remember { mutableStateOf<Offset?>(null) }
     val tapAnim = remember { Animatable(0f) }
-    LaunchedEffect(tapPt) { if (tapPt != null) { tapAnim.snapTo(0f); tapAnim.animateTo(1f, tween(450, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))); delay(500); tapPt = null } }
+    LaunchedEffect(tapPt) { if (tapPt != null) { tapAnim.snapTo(0f); tapAnim.animateTo(1f, tween(450, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))); delay(300); tapAnim.animateTo(2f, tween(200)); tapPt = null } }
     var torch by remember { mutableStateOf(false) }
     val haptic0 = androidx.compose.ui.platform.LocalHapticFeedback.current
     val busy = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
@@ -303,24 +318,27 @@ fun ScanScreen() {
         Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(180.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent))))
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(340.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))))
         Reticle(locked = result != null, box = box, quad = quad, bad = badRead)
-        tapPt?.let { tp -> Canvas(Modifier.fillMaxSize()) { val r = 44.dp.toPx() * (1.35f - 0.35f * tapAnim.value); drawCircle(Color.White.copy(alpha = (1f - tapAnim.value * 0.4f) * (if (tapAnim.value > 0.98f) 0.5f else 1f)), r, tp, style = androidx.compose.ui.graphics.drawscope.Stroke(2.5.dp.toPx())) } }
+        tapPt?.let { tp -> Canvas(Modifier.fillMaxSize()) { val tv = minOf(tapAnim.value, 1f); val r = 44.dp.toPx() * (1.35f - 0.35f * tv); drawCircle(Color.White.copy(alpha = minOf(1f, tapAnim.value * 6f) * (1f - tv * 0.4f) * (2f - tapAnim.value).coerceIn(0f, 1f)), r, tp, style = androidx.compose.ui.graphics.drawscope.Stroke(2.5.dp.toPx())) } }
         val pulse by animateFloatAsState(if (result != null) 0f else 0f, label = "x")
         val edge = remember { Animatable(0f) }
-        LaunchedEffect(result != null) { if (result != null) { edge.snapTo(0.55f); edge.animateTo(0f, tween(650)) } }
+        LaunchedEffect(result != null) { if (result != null) { edge.snapTo(0f); edge.animateTo(0.55f, tween(120)); edge.animateTo(0f, tween(650)) } }
         if (edge.value > 0.01f) Box(Modifier.fillMaxSize().border(10.dp, Good.copy(alpha = edge.value), RoundedCornerShape(36.dp)))
+        val torchBg by animateColorAsState(if (torch) Color.White else Color(0x66000000), tween(200), label = "tb")
+        val torchIc by animateColorAsState(if (torch) Color.Black else Color.White, tween(200), label = "ti")
+        val torchDot by animateColorAsState(if (torch) Color.White else Color(0xFF222226), tween(200), label = "td")
         if (demoFeed != null || camRef[0]?.cameraInfo?.hasFlashUnit() != false) Box(
             Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp).testTag("torch").size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                .background(if (torch) Color.White else Color(0x66000000)).border(1.dp, Color(0x26FFFFFF), androidx.compose.foundation.shape.CircleShape)
+                .background(torchBg).border(1.dp, Color(0x26FFFFFF), androidx.compose.foundation.shape.CircleShape)
                 .clickable { torch = !torch; haptic0.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); camRef[0]?.cameraControl?.enableTorch(torch) },
             contentAlignment = Alignment.Center
         ) {
-            val ic = if (torch) Color.Black else Color.White
+            val ic = torchIc
             Canvas(Modifier.size(22.dp)) {
                 val w = size.width; val h = size.height
                 val p = androidx.compose.ui.graphics.Path().apply { moveTo(w * .22f, 0f); lineTo(w * .78f, 0f); lineTo(w * .78f, h * .2f); lineTo(w * .64f, h * .34f); lineTo(w * .36f, h * .34f); lineTo(w * .22f, h * .2f); close() }
                 drawPath(p, ic)
                 drawRoundRect(ic, Offset(w * .36f, h * .42f), androidx.compose.ui.geometry.Size(w * .28f, h * .58f), androidx.compose.ui.geometry.CornerRadius(w * .1f))
-                drawCircle(if (torch) Color.White else Color(0xFF222226), w * .06f, Offset(w * .5f, h * .62f))
+                drawCircle(torchDot, w * .06f, Offset(w * .5f, h * .62f))
             }
         }
         val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
@@ -342,31 +360,40 @@ fun ScanScreen() {
         LaunchedEffect(base) { if (base is Reading.Locked) { delay(450); sheetOpen = true } }
         if (sheetOpen && reading is Reading.Locked) PasswordSheet(reading, issuers, onOpen = { unlocked = it; sheetOpen = false }, onDismiss = { sheetOpen = false })
         LaunchedEffect(result != null) { if (result != null && base !is Reading.Locked) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) }
+        val P = LocalPal.current
+        var cardReady by remember { mutableStateOf(false) }
+        LaunchedEffect(result) { if (result != null) { delay(280); cardReady = true } else cardReady = false }
+        val cardKey = when { reading is Reading.Locked -> 0; reading is Reading.Bad -> 1; txt != null && Payloads.parse(txt) != null -> 2; else -> 3 }
+        var lastKey by remember { mutableStateOf(3) }
+        if (reading != null) lastKey = cardKey
+        val decel = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
         androidx.compose.animation.AnimatedVisibility(
-            visible = reading != null, modifier = Modifier.align(Alignment.BottomCenter),
-            enter = androidx.compose.animation.slideInVertically(spring(0.78f, 330f)) { it / 2 } + androidx.compose.animation.fadeIn(tween(220)) + androidx.compose.animation.scaleIn(spring(0.8f, 360f), initialScale = 0.94f),
-            exit = androidx.compose.animation.slideOutVertically(tween(220)) { it / 2 } + androidx.compose.animation.fadeOut(tween(180))
+            visible = reading != null && cardReady, modifier = Modifier.align(Alignment.BottomCenter),
+            enter = androidx.compose.animation.slideInVertically(tween(340, easing = decel)) { it / 2 } + androidx.compose.animation.fadeIn(tween(240)) + androidx.compose.animation.scaleIn(tween(340, easing = decel), initialScale = 0.95f),
+            exit = androidx.compose.animation.slideOutVertically(tween(240, easing = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f))) { it / 2 } + androidx.compose.animation.fadeOut(tween(200)) + androidx.compose.animation.scaleOut(tween(240), targetScale = 0.97f)
         ) {
             var dragY by remember { mutableStateOf(0f) }
             val dragA by animateFloatAsState(dragY, if (dragY == 0f) spring(0.8f, 400f) else spring(stiffness = 4000f), label = "drag")
             Column(Modifier.testTag("result_card").offset { androidx.compose.ui.unit.IntOffset(0, dragA.toInt()) }.pointerInput(Unit) {
                 detectVerticalDragGestures(onDragEnd = { if (dragY > 160f) { result = null; status = "Point at a Comb Code" }; dragY = 0f }, onDragCancel = { dragY = 0f }) { _, d -> dragY = (dragY + d).coerceAtLeast(0f) }
-            }.fillMaxWidth().padding(16.dp).padding(bottom = 84.dp).clip(RoundedCornerShape(32.dp)).background(Card).border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(32.dp)).padding(horizontal = 22.dp, vertical = 20.dp)) {
+            }.fillMaxWidth().padding(16.dp).padding(bottom = 84.dp).clip(RoundedCornerShape(32.dp)).background(P.card).border(1.dp, P.border, RoundedCornerShape(32.dp)).padding(horizontal = 22.dp, vertical = 20.dp).animateContentSize(tween(240, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)))) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Accent))
                     Spacer(Modifier.width(8.dp))
-                    Text("COMB CODE", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
+                    Text("COMB CODE", color = P.accentText, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
                     Spacer(Modifier.weight(1f))
-                    Text("Rescan", color = Color(0xFF9FA0A8), fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { result = null; status = "Point at a Comb Code" }.padding(horizontal = 10.dp, vertical = 6.dp))
+                    Text("Rescan", color = P.sub, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { result = null; status = "Point at a Comb Code" }.padding(horizontal = 10.dp, vertical = 6.dp))
                 }
-                if (reading != null && reading !is Reading.Bad && reading.sig.state != SigInfo.NONE) { Spacer(Modifier.height(12.dp)); SigBadge(reading.sig) }
+                val showBadge = reading != null && reading !is Reading.Bad && reading.sig.state != SigInfo.NONE
+                androidx.compose.animation.AnimatedVisibility(showBadge) { Column { Spacer(Modifier.height(12.dp)); reading?.sig?.let { SigBadge(it) } } }
                 Spacer(Modifier.height(12.dp))
                 val c = LocalContext.current
-                if (reading is Reading.Locked) {
-                    Row(verticalAlignment = Alignment.CenterVertically) { LockGlyph(Modifier.size(34.dp)); Spacer(Modifier.width(12.dp)); Column { Text("Locked", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold); Text("Password required", color = Color(0xFF9FA0A8), fontSize = 14.sp) } }
+                Crossfade(targetState = if (reading != null) cardKey else lastKey, animationSpec = tween(220), label = "cardc") { ck -> Column {
+                if (ck == 0) {
+                    Row(verticalAlignment = Alignment.CenterVertically) { LockGlyph(Modifier.size(34.dp)); Spacer(Modifier.width(12.dp)); Column { Text("Locked", color = P.text, fontSize = 24.sp, fontWeight = FontWeight.SemiBold); Text("Password required", color = P.sub, fontSize = 14.sp) } }
                     Spacer(Modifier.height(18.dp))
                     PillButton("Enter password", primary = true, modifier = Modifier.fillMaxWidth()) { sheetOpen = true }
-                } else if (reading is Reading.Bad) {
+                } else if (ck == 1 && reading is Reading.Bad) {
                     val inval = reading.sig.state == SigInfo.INVALID
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(36.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Bad.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
@@ -378,34 +405,34 @@ fun ScanScreen() {
                         }
                         Spacer(Modifier.width(12.dp))
                         Column {
-                            Text(if (inval) "Not verified" else "Can't open this code", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
-                            Text(if (inval) "This code was changed after it was signed." else reading.msg, color = Color(0xFF9FA0A8), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 2)
+                            Text(if (inval) "Not verified" else "Can't open this code", color = P.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
+                            Text(if (inval) "This code was changed after it was signed." else reading.msg, color = P.sub, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 2)
                         }
                     }
                     if (inval && reading.sig.fp.isNotEmpty()) {
                         Spacer(Modifier.height(12.dp))
-                        Text("Signer " + reading.sig.fp, color = Color(0xFF8C8D95), fontSize = 12.sp, letterSpacing = 0.4.sp, modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0x14FFFFFF)).padding(horizontal = 10.dp, vertical = 5.dp))
+                        Text("Signer " + reading.sig.fp, color = P.sub2, fontSize = 12.sp, letterSpacing = 0.4.sp, modifier = Modifier.clip(RoundedCornerShape(50)).background(P.borderSoft).padding(horizontal = 10.dp, vertical = 5.dp))
                     }
                     Spacer(Modifier.height(16.dp))
                     PillButton("Scan again", modifier = Modifier.fillMaxWidth()) { result = null; status = "Point at a Comb Code" }
-                } else if (txt != null && Payloads.parse(txt) != null) {
+                } else if (ck == 2 && txt != null && Payloads.parse(txt) != null) {
                     val pp = Payloads.parse(txt)!!
-                    Text(pp.label, color = Color(0xFF9FA0A8), fontSize = 14.sp)
-                    Text(pp.title, color = Color.White, fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, modifier = Modifier.testTag("typed_title"))
-                    if (pp.detail.isNotEmpty()) Text(pp.detail, color = Color(0xFF9FA0A8), fontSize = 14.sp, maxLines = 3)
+                    Text(pp.label, color = P.sub, fontSize = 14.sp)
+                    Text(pp.title, color = P.text, fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, modifier = Modifier.testTag("typed_title"))
+                    if (pp.detail.isNotEmpty()) Text(pp.detail, color = P.sub, fontSize = 14.sp, maxLines = 3)
                     Spacer(Modifier.height(18.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (pp.action != null) PillButton(pp.action, primary = true, modifier = Modifier.weight(1.5f).testTag("typed_action")) { if (pp.kind == "wifi") Wifi.parse(txt)?.let { connectWifi(it) } else pp.run?.invoke(c) }
                         PillButton("Copy", primary = pp.action == null, modifier = Modifier.weight(1f)) { (c.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Comb Code", txt)) }
                     }
-                } else {
+                } else if (ck == 3) {
                 val sc = androidx.compose.foundation.rememberScrollState()
                 val maxTextH = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.45f - 170f).dp
                 Box(Modifier.heightIn(max = maxTextH)) {
                     Column(Modifier.testTag("result_text").verticalScroll(sc)) {
-                        if (txt != null && txt.startsWith("http", ignoreCase = true)) UrlText(txt) { try { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(txt))) } catch (_: Exception) {} } else Text(txt ?: "", color = Color.White, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, maxLines = Int.MAX_VALUE, letterSpacing = (-0.2).sp)
+                        if (txt != null && txt.startsWith("http", ignoreCase = true)) UrlText(txt) { try { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(txt))) } catch (_: Exception) {} } else Text(txt ?: "", color = P.text, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, maxLines = Int.MAX_VALUE, letterSpacing = (-0.2).sp)
                     }
-                    if (sc.canScrollForward) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(32.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Card))))
+                    if (sc.canScrollForward) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(32.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, P.card))))
                 }
                 Spacer(Modifier.height(18.dp))
                 val isUrl = txt?.startsWith("http") == true
@@ -418,14 +445,16 @@ fun ScanScreen() {
                     }
                 }
                 }
+                } }
             }
         }
         val tracked = box != null
-        androidx.compose.animation.AnimatedVisibility(visible = reading == null, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 112.dp), enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+        androidx.compose.animation.AnimatedVisibility(visible = result == null, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 112.dp), enter = androidx.compose.animation.fadeIn(tween(240)) + androidx.compose.animation.slideInVertically(tween(240)) { it / 3 }, exit = androidx.compose.animation.fadeOut(tween(160))) {
+            val dotC by animateColorAsState(if (tracked) Accent else Color(0x88FFFFFF), tween(200), label = "dot")
             Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0x80000000)).border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(50)).padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(7.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (tracked) Accent else Color(0x88FFFFFF)))
+                Box(Modifier.size(7.dp).clip(androidx.compose.foundation.shape.CircleShape).background(dotC))
                 Spacer(Modifier.width(9.dp))
-                Text(if (tracked) "Hold steady" else "Point at a Comb Code", color = Color.White.copy(alpha = .92f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Crossfade(targetState = tracked, animationSpec = tween(200), label = "st") { tk -> Text(if (tk) "Hold steady" else "Point at a Comb Code", color = Color.White.copy(alpha = .92f), fontSize = 14.sp, fontWeight = FontWeight.Medium) }
             }
         }
     }
@@ -498,14 +527,16 @@ fun Reticle(locked: Boolean, box: FloatArray?, quad: FloatArray?, bad: Boolean =
 
 @Composable
 private fun Seg(label: String, sel: Boolean, onClick: () -> Unit) {
-    val bg by animateColorAsState(if (sel) Color(0xFF2C2C31) else Color(0xFF131315), tween(200), label = "sb")
-    Box(Modifier.clip(RoundedCornerShape(50)).background(bg).border(1.dp, if (sel) Color(0x33FFFFFF) else Color(0x14FFFFFF), RoundedCornerShape(50)).clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 10.dp)) {
-        Text(label, color = if (sel) Color.White else Color(0xFF9FA0A8), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    val P = LocalPal.current
+    val bg by animateColorAsState(if (sel) P.thumb else P.chipOff, tween(200), label = "sb")
+    Box(Modifier.clip(RoundedCornerShape(50)).background(bg).border(1.dp, if (sel) P.border else P.borderSoft, RoundedCornerShape(50)).clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 10.dp)) {
+        Text(label, color = if (sel) P.text else P.sub, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
 fun CreateScreen() {
+    val P = LocalPal.current
     var text by remember { mutableStateOf("https://getcombcode.github.io/") }
     var ecc by remember { mutableStateOf(1) }
     var color by remember { mutableStateOf(true) }
@@ -536,34 +567,36 @@ fun CreateScreen() {
         }
     }
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 22.dp, end = 22.dp, top = 18.dp, bottom = 120.dp)) {
-        Text("Create", fontSize = 36.sp, fontWeight = FontWeight.Bold, color = Color.White, letterSpacing = (-0.5).sp)
+        Text("Create", fontSize = 36.sp, fontWeight = FontWeight.Bold, color = P.text, letterSpacing = (-0.5).sp)
         Spacer(Modifier.height(4.dp))
-        Text("Turn any text or link into a Comb Code.", fontSize = 15.sp, color = Color(0xFF9FA0A8))
+        Text("Turn any text or link into a Comb Code.", fontSize = 15.sp, color = P.sub)
         Spacer(Modifier.height(20.dp))
         SlideChips(Payloads.types.map { it.second }, Payloads.types.indexOfFirst { it.first == ctype }, Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).testTag("type_picker")) { ctype = Payloads.types[it].first }
         Spacer(Modifier.height(14.dp))
-        if (ctype == "text") {
+        androidx.compose.animation.AnimatedContent(targetState = ctype, transitionSpec = { (androidx.compose.animation.fadeIn(tween(220, delayMillis = 60)) + androidx.compose.animation.slideInVertically(tween(260, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))) { it / 12 }) togetherWith androidx.compose.animation.fadeOut(tween(120)) using androidx.compose.animation.SizeTransform(clip = false) { _, _ -> tween(260, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)) } }, label = "ctype") { ct -> Column {
+        if (ct == "text") {
         TextField(text, { text = it }, Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).testTag("create_text"), placeholder = { Text("Text or link") }, singleLine = false, maxLines = 3,
-            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 17.sp, color = Color.White),
-            colors = TextFieldDefaults.colors(focusedContainerColor = Color(0xFF151517), unfocusedContainerColor = Color(0xFF151517), focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = Accent, focusedTextColor = Color.White, unfocusedTextColor = Color.White))
+            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 17.sp, color = P.text),
+            colors = TextFieldDefaults.colors(focusedContainerColor = P.field, unfocusedContainerColor = P.field, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = Accent, focusedTextColor = P.text, unfocusedTextColor = P.text))
         }
-        if (ctype != "text") {
-            val fc = TextFieldDefaults.colors(focusedContainerColor = Color(0xFF151517), unfocusedContainerColor = Color(0xFF151517), focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = Accent, focusedTextColor = Color.White, unfocusedTextColor = Color.White)
-            Payloads.fields(ctype).forEach { (k, l) ->
-                if (!(ctype == "wifi" && k == "pass" && fv["sec"] == "nopass")) {
+        if (ct != "text") {
+            val fc = TextFieldDefaults.colors(focusedContainerColor = P.field, unfocusedContainerColor = P.field, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = Accent, focusedTextColor = P.text, unfocusedTextColor = P.text)
+            Payloads.fields(ct).forEach { (k, l) ->
+                androidx.compose.animation.AnimatedVisibility(!(ct == "wifi" && k == "pass" && fv["sec"] == "nopass")) {
                     TextField(fv[k] ?: "", { fv[k] = it }, Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(20.dp)).testTag("f_" + k), singleLine = true, placeholder = { Text(l) }, colors = fc)
                 }
             }
-            if (ctype == "wifi") { val secs = listOf("WPA", "WEP", "nopass"); SlideChips(listOf("WPA/WPA2", "WEP", "None"), secs.indexOf(fv["sec"] ?: "WPA").coerceAtLeast(0)) { fv["sec"] = secs[it] } }
-        }
+            if (ct == "wifi") { val secs = listOf("WPA", "WEP", "nopass"); SlideChips(listOf("WPA/WPA2", "WEP", "None"), secs.indexOf(fv["sec"] ?: "WPA").coerceAtLeast(0)) { fv["sec"] = secs[it] } }
+        } }
         val cap = remember(ecc, color) { try { Native.capacity(5, ecc, if (color) 0 else 1) } catch (e: Throwable) { 0 } }
         val nbytes = effText.toByteArray(Charsets.UTF_8).size
         val over = cap > 0 && nbytes > cap
-        Text(effText.length.toString() + " characters, " + nbytes + " of " + cap + " bytes" + (if (over) ". Too long for one code. Shorten it or lower error correction." else ""), color = if (over) Bad else Color(0xFF7C7D85), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp, start = 4.dp).testTag("create_count"))
+        val cntC by animateColorAsState(if (over) P.bad else P.sub2, tween(240), label = "cnt")
+        Text(effText.length.toString() + " characters, " + nbytes + " of " + cap + " bytes" + (if (over) ". Too long for one code. Shorten it or lower error correction." else ""), color = cntC, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp, start = 4.dp).animateContentSize(tween(240)).testTag("create_count"))
         Spacer(Modifier.height(16.dp))
         SlideChips(listOf("Color", "Black & white"), if (color) 0 else 1) { color = it == 0 }
         Spacer(Modifier.height(10.dp))
-        Text("Error correction", color = Color(0xFF9FA0A8), fontSize = 13.sp)
+        Text("Error correction", color = P.sub, fontSize = 13.sp)
         Spacer(Modifier.height(6.dp))
         SlideChips(listOf("10%", "20%", "30%", "40%"), ecc) { ecc = it }
         Spacer(Modifier.height(14.dp))
@@ -574,16 +607,16 @@ fun CreateScreen() {
             Column {
                 Spacer(Modifier.height(10.dp))
                 TextField(pwd, { pwd = it }, Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).testTag("create_pw"), singleLine = true, placeholder = { Text("Password") },
-                    trailingIcon = { Text("Generate", color = Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { pwd = Secure.generatePassphrase() }.padding(horizontal = 12.dp, vertical = 8.dp)) },
-                    colors = TextFieldDefaults.colors(focusedContainerColor = Color(0xFF151517), unfocusedContainerColor = Color(0xFF151517), focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = Accent, focusedTextColor = Color.White, unfocusedTextColor = Color.White))
-                if (pwd.isNotEmpty()) { val st = Secure.strength(pwd); Text("Strength: ${st.third}", color = when (st.second) { 0, 1 -> Bad; 2 -> Warn; else -> Good }, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp, start = 4.dp)) }
-                else Text("Anyone scanning needs this password. It cannot be recovered.", color = Color(0xFF7C7D85), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp, start = 4.dp))
+                    trailingIcon = { Text("Generate", color = P.accentText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { pwd = Secure.generatePassphrase() }.padding(horizontal = 12.dp, vertical = 8.dp)) },
+                    colors = TextFieldDefaults.colors(focusedContainerColor = P.field, unfocusedContainerColor = P.field, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = Accent, focusedTextColor = P.text, unfocusedTextColor = P.text))
+                if (pwd.isNotEmpty()) { val st = Secure.strength(pwd); Text("Strength: ${st.third}", color = when (st.second) { 0, 1 -> P.bad; 2 -> P.warn; else -> P.good }, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp, start = 4.dp)) }
+                else Text("Anyone scanning needs this password. It cannot be recovered.", color = P.sub2, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp, start = 4.dp))
             }
         }
-        if (signOn && keys != null) Text("Signed with this device's key  ${Secure.fingerprint(keys.second)}", color = Color(0xFF9FA0A8), fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, start = 4.dp).testTag("create_fp"))
+        androidx.compose.animation.AnimatedVisibility(signOn && keys != null) { if (keys != null) Text("Signed with this device's key  ${Secure.fingerprint(keys.second)}", color = P.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, start = 4.dp).testTag("create_fp")) }
         Spacer(Modifier.height(22.dp))
         Box(Modifier.align(Alignment.CenterHorizontally).fillMaxWidth(0.72f).aspectRatio(1f).shadow(28.dp, RoundedCornerShape(32.dp), ambientColor = Accent.copy(alpha = 0.25f), spotColor = Accent.copy(alpha = 0.25f)).clip(RoundedCornerShape(32.dp)).background(Color.White), contentAlignment = Alignment.Center) {
-            val b = bmp
+            Crossfade(targetState = bmp, animationSpec = tween(180), label = "codeimg") { b ->
             if (b != null) {
                 val img = b.asImageBitmap()
                 Canvas(Modifier.fillMaxSize().padding(26.dp)) {
@@ -593,9 +626,10 @@ fun CreateScreen() {
                         dstSize = androidx.compose.ui.unit.IntSize(w.toInt(), h.toInt()), filterQuality = FilterQuality.None)
                 }
             } else Text(err ?: "…", color = Color.Black)
+            }
         }
         Spacer(Modifier.height(16.dp))
-        Text("Scan it with any Comb Code reader", color = Color(0xFF7C7D85), fontSize = 14.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+        Text("Scan it with any Comb Code reader", color = P.sub2, fontSize = 14.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
     }
 }
 
@@ -608,12 +642,13 @@ fun SlideChips(labels: List<String>, sel: Int, modifier: Modifier = Modifier, on
     val tx by animateFloatAsState(xs[si], tween(300, easing = ease), label = "tx")
     val tw by animateFloatAsState(ws[si], tween(300, easing = ease), label = "tw")
     val d = androidx.compose.ui.platform.LocalDensity.current
+    val P = LocalPal.current
     Box(modifier) {
-        if (tw > 0f) Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(tx.toInt(), 0) }.width(with(d) { tw.toDp() }).height(40.dp).clip(RoundedCornerShape(50)).background(Color(0xFF2C2C31)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(50)))
+        if (tw > 0f) Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(tx.toInt(), 0) }.width(with(d) { tw.toDp() }).height(40.dp).clip(RoundedCornerShape(50)).background(P.thumb).border(1.dp, P.border, RoundedCornerShape(50)))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             labels.forEachIndexed { i, l ->
-                val c by animateColorAsState(if (i == si) Color.White else Color(0xFF9FA0A8), tween(300), label = "c")
-                Box(Modifier.testTag("chip_" + l).height(40.dp).clip(RoundedCornerShape(50)).border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(50))
+                val c by animateColorAsState(if (i == si) P.text else P.sub, tween(300), label = "c")
+                Box(Modifier.testTag("chip_" + l).height(40.dp).clip(RoundedCornerShape(50)).border(1.dp, P.borderSoft, RoundedCornerShape(50))
                     .onGloballyPositioned { xs[i] = it.positionInParent().x; ws[i] = it.size.width.toFloat() }
                     .clickable { onSel(i) }.padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
                     Text(l, color = c, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -625,11 +660,12 @@ fun SlideChips(labels: List<String>, sel: Int, modifier: Modifier = Modifier, on
 
 @Composable
 fun UrlText(url: String, onOpen: () -> Unit) {
+    val P = LocalPal.current
     val host = try { android.net.Uri.parse(url).host } catch (e: Exception) { null } ?: url.substringAfter("://").substringBefore('/')
     val rest = url.substringAfter(host, "").let { if (it == "/") "" else it }
     val t = androidx.compose.ui.text.buildAnnotatedString {
-        withStyle(androidx.compose.ui.text.SpanStyle(color = Color(0xFF8AB4F8), fontWeight = FontWeight.SemiBold, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)) { append(host) }
-        if (rest.isNotEmpty()) withStyle(androidx.compose.ui.text.SpanStyle(color = Color(0xFF8C93A6))) { append(rest) }
+        withStyle(androidx.compose.ui.text.SpanStyle(color = P.url, fontWeight = FontWeight.SemiBold, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)) { append(host) }
+        if (rest.isNotEmpty()) withStyle(androidx.compose.ui.text.SpanStyle(color = P.urlPath)) { append(rest) }
     }
     Text(t, fontSize = 22.sp, lineHeight = 29.sp, maxLines = 40, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onOpen).testTag("url_text"))
