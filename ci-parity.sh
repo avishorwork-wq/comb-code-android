@@ -1,19 +1,21 @@
 #!/usr/bin/env bash
-# Runs inside the emulator. Pushes the private scenes (cloned earlier into ./ts) and runs ParityTest.
 set -euxo pipefail
 export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
 PKG=app.combcode.scanner
-DEST=/sdcard/Android/data/$PKG/files/ts
-adb shell mkdir -p $DEST
-adb push ts/scenes $DEST/ >/dev/null
-adb push ts/golden.json $DEST/golden.json
-echo "${PARITY_STEP:-8}" > step.txt; adb push step.txt $DEST/step.txt
 echo "sdk.dir=$ANDROID_HOME" > local.properties
+gradle :app:installDebug --no-daemon
+adb shell mkdir -p /data/local/tmp/ts
+adb push ts/scenes /data/local/tmp/ts/ >/dev/null
+adb push ts/golden.json /data/local/tmp/ts/golden.json
+echo "${PARITY_STEP:-8}" > step.txt; adb push step.txt /data/local/tmp/ts/step.txt
+adb shell "run-as $PKG sh -c 'mkdir -p files/ts && cp -r /data/local/tmp/ts/. files/ts/'"
+adb shell "run-as $PKG ls files/ts | head -5"
+adb logcat -c
 set +e
 gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace
-rc=$?
 set -e
 mkdir -p out
-adb pull /sdcard/Android/data/$PKG/files/parity.json out/parity.json || true
-adb logcat -d -s chromium:E chromium:W > out/logcat-chromium.txt || true
+adb logcat -d -s PARITY:I PARITY_SUMMARY:I > out/parity.log || true
+adb logcat -d -s chromium:E > out/chromium.log || true
+tail -3 out/parity.log
 exit 0

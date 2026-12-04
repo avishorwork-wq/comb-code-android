@@ -13,9 +13,9 @@ import java.util.concurrent.TimeUnit
 class ParityTest {
     @Test fun scenes() {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
-        val dir = File(ctx.getExternalFilesDir(null), "ts")
+        val dir = File(ctx.filesDir, "ts")
         val golden = JSONObject(File(dir, "golden.json").readText())
-        val step = (System.getenv("PARITY_STEP") ?: File(dir, "step.txt").takeIf { it.exists() }?.readText()?.trim() ?: "6").toInt()
+        val step = (File(dir, "step.txt").takeIf { it.exists() }?.readText()?.trim() ?: "6").toInt()
         var engine: ReaderEngine? = null
         val sc = ActivityScenario.launch(MainActivity::class.java)
         sc.onActivity { a -> engine = ReaderEngine(a, a.findViewById<ViewGroup>(android.R.id.content)) }
@@ -39,10 +39,11 @@ class ParityTest {
             val match = got && r!!.json.contains(expected)
             n++; if (expRead) exp++; if (got) read++
             if (got && !match) wrong++
+            android.util.Log.i("PARITY", JSONObject().put("scene", k).put("expect_read", expRead).put("read", got).put("match", match).put("ms", r?.ms ?: -1).put("json", (r?.json ?: "timeout").take(120)).toString())
             rows.put(JSONObject().put("scene", k).put("expect_read", expRead).put("read", got).put("match", match).put("ms", r?.ms ?: -1)
                 .put("json", (r?.json ?: "timeout").take(200)))
         }
         out.put("scenes", n).put("expected_reads", exp).put("reads", read).put("wrong", wrong).put("rows", rows)
-        File(ctx.getExternalFilesDir(null), "parity.json").writeText(out.toString())
+        out.remove("rows"); android.util.Log.i("PARITY_SUMMARY", out.toString())
     }
 }
