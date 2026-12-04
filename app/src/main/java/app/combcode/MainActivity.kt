@@ -228,6 +228,9 @@ fun ScanScreen() {
     var torch by remember { mutableStateOf(false) }
     val haptic0 = androidx.compose.ui.platform.LocalHapticFeedback.current
     val busy = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    var failN by remember { mutableIntStateOf(0) }   // consecutive failed reads; camera adaptation only runs while this is > 0
+    val tuneBusy = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    val tuneExec = remember { java.util.concurrent.Executors.newSingleThreadExecutor() }
     var feedBmp by remember { mutableStateOf<Bitmap?>(null) }
     var feedCode by remember { mutableStateOf<Bitmap?>(null) }
     var showCode by remember { mutableStateOf(false) }
@@ -291,12 +294,14 @@ fun ScanScreen() {
                     val rot = img.imageInfo.rotationDegrees
                     var bmp = img.toBitmap(); img.close()
                     if (rot != 0) { val m = android.graphics.Matrix().apply { postRotate(rot.toFloat()) }; bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, false) }
-                    tunerRef[0]?.onFrame(bmp, box, result != null)
+                    val tuner = tunerRef[0]; val bx = box
                     engine.decode(bmp) { r ->
-                        if (!r.ok) engine.locate(bmp)
+                        if (!r.ok) { engine.locate(bmp); failN++ } else failN = 0
                         busy.set(false)
                         if (r.ok) { quad = quadOf(r.json, bmp.width, bmp.height); quad?.let { tracker.start(it) }; result = r.json; status = "Read in ${r.ms} ms" } else status = "Searching... (${r.json.take(40)})"
                     }
+                    // adaptation: after the decode was dispatched, on its own thread, latest-only, and only while reads are failing
+                    if (failN > 0 && tuner != null && tuneBusy.compareAndSet(false, true)) tuneExec.execute { try { tuner.onFrame(bmp, bx, false) } finally { tuneBusy.set(false) } }
                 }
                 p.unbindAll()
                 val cam = p.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, prev, ana)
