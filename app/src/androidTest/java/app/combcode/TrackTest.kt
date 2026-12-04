@@ -25,7 +25,7 @@ class TrackTest {
 
     /** corners of the code sheet in the frame for a pose: scale, rotation, and a trapezoid (top edge narrower by tilt) */
     private fun corners(p: Pose): FloatArray {
-        val w = 380f * p.s; val h = w * sh / sw
+        val w = 560f * p.s; val h = w * sh / sw
         val pts = floatArrayOf(-w / 2, -h / 2, w / 2, -h / 2, w / 2, h / 2, -w / 2, h / 2)
         val r = Math.toRadians(p.rot.toDouble()); val c = cos(r).toFloat(); val sn = sin(r).toFloat()
         val out = FloatArray(8)
@@ -60,8 +60,9 @@ class TrackTest {
         val r = Native.encode("https://getcombcode.github.io/secure".toByteArray(), -1, 1, 0, 12)!!
         val cw = r[0]; val ch = r[1]
         val code = Bitmap.createBitmap(IntArray(cw * ch) { r[2 + it] or 0xFF000000.toInt() }, cw, ch, Bitmap.Config.ARGB_8888)
-        sheet = Bitmap.createBitmap(cw + 56, ch + 56, Bitmap.Config.ARGB_8888)
-        Canvas(sheet).apply { drawColor(Color.WHITE); drawBitmap(code, 28f, 28f, null) }
+        val pad = maxOf(cw, ch) / 6
+        sheet = Bitmap.createBitmap(cw + 2 * pad, ch + 2 * pad, Bitmap.Config.ARGB_8888)
+        Canvas(sheet).apply { drawColor(Color.WHITE); drawBitmap(code, pad.toFloat(), pad.toFloat(), null) }
         var engine: ReaderEngine? = null
         val sc = ActivityScenario.launch(MainActivity::class.java)
         sc.onActivity { a -> engine = ReaderEngine(a, a.findViewById<ViewGroup>(android.R.id.content)) }

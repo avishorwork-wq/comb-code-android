@@ -363,11 +363,14 @@ fun ScanScreen() {
         var unlocked by remember(result) { mutableStateOf<Reading?>(null) }
         var sheetOpen by remember(result) { mutableStateOf(false) }
         val base = remember(result) { result?.let { r -> decodedBytes(r)?.let { SecureReader.interpret(it, issuers) } ?: Reading.Plain(decodedText(r) ?: r, SigInfo.none) } }
-        val reading = unlocked ?: base
+        val reading0 = unlocked ?: base
+        var held by remember { mutableStateOf<Reading?>(null) }
+        if (reading0 != null) held = reading0
+        val reading = reading0 ?: held
         val txt = (reading as? Reading.Plain)?.text
-        LaunchedEffect(reading is Reading.Bad) { badRead = reading is Reading.Bad }
+        LaunchedEffect(reading0 is Reading.Bad) { badRead = reading0 is Reading.Bad }
         LaunchedEffect(base) { if (base is Reading.Locked) { delay(450); sheetOpen = true } }
-        if (sheetOpen && reading is Reading.Locked) PasswordSheet(reading, issuers, onOpen = { unlocked = it; sheetOpen = false }, onDismiss = { sheetOpen = false })
+        if (sheetOpen && reading0 is Reading.Locked) PasswordSheet(reading, issuers, onOpen = { unlocked = it; sheetOpen = false }, onDismiss = { sheetOpen = false })
         LaunchedEffect(result != null) { if (result != null && base !is Reading.Locked) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) }
         val P = LocalPal.current
         var cardReady by remember { mutableStateOf(false) }
@@ -377,7 +380,7 @@ fun ScanScreen() {
         if (reading != null) lastKey = cardKey
         val decel = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
         androidx.compose.animation.AnimatedVisibility(
-            visible = reading != null && cardReady, modifier = Modifier.align(Alignment.BottomCenter),
+            visible = reading0 != null && cardReady, modifier = Modifier.align(Alignment.BottomCenter),
             enter = androidx.compose.animation.slideInVertically(tween(340, easing = decel)) { it / 2 } + androidx.compose.animation.fadeIn(tween(240)) + androidx.compose.animation.scaleIn(tween(340, easing = decel), initialScale = 0.95f),
             exit = androidx.compose.animation.slideOutVertically(tween(240, easing = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f))) { it / 2 } + androidx.compose.animation.fadeOut(tween(200)) + androidx.compose.animation.scaleOut(tween(240), targetScale = 0.97f)
         ) {
@@ -634,7 +637,7 @@ fun CreateScreen() {
                     drawImage(img, dstOffset = androidx.compose.ui.unit.IntOffset(((size.width - w) / 2).toInt(), ((size.height - h) / 2).toInt()),
                         dstSize = androidx.compose.ui.unit.IntSize(w.toInt(), h.toInt()), filterQuality = FilterQuality.None)
                 }
-            } else Text(err ?: "…", color = Color.Black)
+            } else Text(when { err == null -> ""; err!!.contains("large", true) -> "Too long for one code"; else -> err!! }, color = Color(0xFF6E6E73), fontSize = 16.sp, fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(24.dp))
             }
         }
         Spacer(Modifier.height(16.dp))
