@@ -119,6 +119,9 @@ class TuneTest {
                 engine!!.locateGate(b) { bb = it; l.countDown() }; l.await(20, java.util.concurrent.TimeUnit.SECONDS); gm.add((System.nanoTime() - a) / 1_000_000); if (bb != null) boxed++ }
             Log.i("TUNE", "RESULT gate $k roundtrip_ms=$gm boxed=$boxed/5")
         }
+        run { val l = java.util.concurrent.CountDownLatch(1); var out = ""
+            engine!!.evalDebug("(function(){try{return JSON.stringify({t:typeof PrismBoundedWorker,s:typeof (typeof PrismBoundedWorker!=='undefined'&&PrismBoundedWorker.stop),w:typeof window.PrismBoundedWorker,a:typeof AsyncPrismReader})}catch(e){return 'ERR '+e.message}})()") { out = it; l.countDown() }
+            l.await(10, java.util.concurrent.TimeUnit.SECONDS); Log.i("TUNE", "RESULT jsprobe $out") }
         // watchdog: a slow frame is stopped at 1.5 s and the next good frame reads right after
         run { val st = mk("stripes"); val good0 = frame()
             repeat(3) {

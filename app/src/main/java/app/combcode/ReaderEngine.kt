@@ -103,6 +103,8 @@ class ReaderEngine(private val ctx: Context, parent: ViewGroup) {
         if (maxMs > 0) main.postDelayed({ if (synchronized(pending) { pending.containsKey(id) }) web.evaluateJavascript("try{PrismBoundedWorker.stop()}catch(e){}", null) }, maxMs)
     }
 
+    fun evalDebug(js: String, cb: (String) -> Unit) { main.post { web.evaluateJavascript(js) { cb(it ?: "null") } } }
+
     /** Cheap gate before decode: the locator finds the code area (about 20 ms) or says there is none. */
     fun locateGate(bmp: Bitmap, cb: (FloatArray?) -> Unit) {
         val buf = ByteBuffer.allocate(bmp.byteCount)
