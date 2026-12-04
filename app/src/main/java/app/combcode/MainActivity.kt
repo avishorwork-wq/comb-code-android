@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.aspectRatio
@@ -82,8 +83,8 @@ fun App() {
         ScanScreen()
         androidx.compose.animation.AnimatedVisibility(
             visible = tab == 1, modifier = Modifier.fillMaxSize(),
-            enter = androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(420, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(300)),
-            exit = androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(300))
+            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(210, delayMillis = 90)) + androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(300, delayMillis = 60, easing = androidx.compose.animation.core.FastOutSlowInEasing), initialScale = 0.92f),
+            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)) + androidx.compose.animation.scaleOut(androidx.compose.animation.core.tween(150), targetScale = 0.96f)
         ) { Box(Modifier.fillMaxSize().background(Color.Black)) { CreateScreen() } }
         Box(
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 18.dp)
@@ -120,6 +121,9 @@ fun ScanScreen() {
     var status by remember { mutableStateOf("Point at a Comb Code") }
     var result by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { if (ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) { val e = (ctx as? android.app.Activity)?.intent?.getStringExtra("demo_result"); if (e != null) { kotlinx.coroutines.delay(2500); result = e } } }
+    var box by remember { mutableStateOf<FloatArray?>(null) }
+    var boxAt by remember { mutableStateOf(0L) }
+    LaunchedEffect(boxAt) { kotlinx.coroutines.delay(700); if (System.currentTimeMillis() - boxAt >= 650) box = null }
     val engineRef = remember { arrayOfNulls<ReaderEngine>(1) }
     val camRef = remember { arrayOfNulls<androidx.camera.core.Camera>(1) }
     var torch by remember { mutableStateOf(false) }
@@ -131,6 +135,7 @@ fun ScanScreen() {
             val pv = PreviewView(c).apply { implementationMode = PreviewView.ImplementationMode.PERFORMANCE; scaleType = PreviewView.ScaleType.FILL_CENTER }
             root.addView(pv, android.widget.FrameLayout.LayoutParams(-1, -1))
             val engine = ReaderEngine(c, root); engineRef[0] = engine
+            engine.onBox = { b -> if (b != null) { box = b; boxAt = System.currentTimeMillis() } }
             val fut = ProcessCameraProvider.getInstance(c)
             fut.addListener({
                 val p = fut.get()
@@ -175,7 +180,7 @@ fun ScanScreen() {
             }, ContextCompat.getMainExecutor(c))
             root
         })
-        Reticle(locked = result != null)
+        Reticle(locked = result != null, box = box)
         if (camRef[0]?.cameraInfo?.hasFlashUnit() != false) Box(
             Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp).clip(RoundedCornerShape(50))
                 .background(if (torch) Color.White else Color(0x99000000))
@@ -219,21 +224,43 @@ fun PillButton(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-fun Reticle(locked: Boolean) {
+fun Reticle(locked: Boolean, box: FloatArray?) {
     val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "r")
     val pulse by t.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1400), androidx.compose.animation.core.RepeatMode.Reverse), label = "p")
-    val scale by androidx.compose.animation.core.animateFloatAsState(if (locked) 0.88f else 1f, androidx.compose.animation.core.spring(0.55f, 300f), label = "s")
-    val col = if (locked) Accent else Color.White.copy(alpha = 0.55f + 0.35f * pulse)
-    Canvas(Modifier.fillMaxSize()) {
-        val side = minOf(size.width, size.height) * 0.68f * scale
-        val left = (size.width - side) / 2; val top = (size.height - side) / 2 - size.height * 0.04f
-        val len = side * 0.16f; val sw = 5.dp.toPx()
-        val st = androidx.compose.ui.graphics.drawscope.Stroke(width = sw, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+    val sp = androidx.compose.animation.core.spring<Float>(0.8f, 380f)
+    var vw by remember { mutableStateOf(0f) }; var vh by remember { mutableStateOf(0f) }
+    // target rect in view pixels
+    var tl = 0f; var tt = 0f; var tr = 0f; var tb = 0f
+    if (vw > 0f) {
+        if (box != null) {
+            val fw = box[4]; val fh = box[5]; val sc = maxOf(vw / fw, vh / fh)
+            val ox = (vw - fw * sc) / 2; val oy = (vh - fh * sc) / 2
+            val pad = 0.667f // bbox is the code plus a 25% margin on each side
+            val cx = (box[0] + box[2] / 2) * sc + ox; val cy = (box[1] + box[3] / 2) * sc + oy
+            val hw = box[2] * sc * pad / 2; val hh = box[3] * sc * pad / 2 * 1.0f
+            val half = maxOf(hw, hh) * 1.12f
+            tl = cx - half; tr = cx + half; tt = cy - half; tb = cy + half
+        } else {
+            val side = minOf(vw, vh) * 0.68f
+            tl = (vw - side) / 2; tt = (vh - side) / 2 - vh * 0.04f; tr = tl + side; tb = tt + side
+        }
+    }
+    val l by androidx.compose.animation.core.animateFloatAsState(tl, sp, label = "l")
+    val tp by androidx.compose.animation.core.animateFloatAsState(tt, sp, label = "t")
+    val rt by androidx.compose.animation.core.animateFloatAsState(tr, sp, label = "rr")
+    val bt by androidx.compose.animation.core.animateFloatAsState(tb, sp, label = "b")
+    val tracked = box != null
+    val col by androidx.compose.animation.animateColorAsState(if (locked) Accent else if (tracked) Color.White else Color.White.copy(alpha = 0.55f + 0.35f * pulse), androidx.compose.animation.core.tween(200), label = "c")
+    Canvas(Modifier.fillMaxSize().onSizeChanged { vw = it.width.toFloat(); vh = it.height.toFloat() }) {
+        val sw = 5.dp.toPx()
+        val st = androidx.compose.ui.graphics.drawscope.Stroke(width = sw, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+        val side = minOf(rt - l, bt - tp)
+        val len = side * 0.2f
         fun corner(x: Float, y: Float, dx: Float, dy: Float) {
             val p = androidx.compose.ui.graphics.Path().apply { moveTo(x, y + dy * len); lineTo(x, y); lineTo(x + dx * len, y) }
             drawPath(p, col, style = st)
         }
-        corner(left, top, 1f, 1f); corner(left + side, top, -1f, 1f); corner(left, top + side, 1f, -1f); corner(left + side, top + side, -1f, -1f)
+        if (rt > l) { corner(l, tp, 1f, 1f); corner(rt, tp, -1f, 1f); corner(l, bt, 1f, -1f); corner(rt, bt, -1f, -1f) }
     }
 }
 

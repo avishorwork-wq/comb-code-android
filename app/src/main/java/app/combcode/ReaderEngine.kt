@@ -30,6 +30,7 @@ class ReaderEngine(private val ctx: Context, parent: ViewGroup) {
     private val pending = HashMap<Int, (Result) -> Unit>()
     private val started = HashMap<Int, Long>()
     @Volatile var ready = false
+    @Volatile var onBox: ((FloatArray?) -> Unit)? = null
 
     private val loader = WebViewAssetLoader.Builder()
         .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(ctx)).build()
@@ -64,6 +65,10 @@ class ReaderEngine(private val ctx: Context, parent: ViewGroup) {
     }
 
     private inner class Bridge {
+        @JavascriptInterface fun box(fw: Int, fh: Int, sx: Int, sy: Int, bw: Int, bh: Int) {
+            val b = if (bw > 0 && bh > 0) floatArrayOf(sx.toFloat(), sy.toFloat(), bw.toFloat(), bh.toFloat(), fw.toFloat(), fh.toFloat()) else null
+            main.post { onBox?.invoke(b) }
+        }
         @JavascriptInterface fun done(id: Int, json: String, ok: Boolean) {
             val t0 = started.remove(id) ?: 0L
             val cb = synchronized(pending) { pending.remove(id) }
@@ -84,6 +89,7 @@ class ReaderEngine(private val ctx: Context, parent: ViewGroup) {
         val js = """(async()=>{try{
           const r=await fetch('/assets/frame.bin?i=$id');const b=new Uint8ClampedArray(await r.arrayBuffer());
           const img=new ImageData(b,$w,$h);
+          try{const bb=PrismRoi.bbox(img);if(bb)Android.box($w,$h,bb.sx,bb.sy,bb.w,bb.h);else Android.box($w,$h,0,0,0,0)}catch(e){}
           const res=await AsyncPrismReader.read(img);
           Android.done($id,JSON.stringify(res,(k,v)=>(v instanceof Uint8Array||v instanceof Uint8ClampedArray)?Array.from(v):v),true);
         }catch(e){Android.done($id,String(e&&e.message||e),false)}})()"""
