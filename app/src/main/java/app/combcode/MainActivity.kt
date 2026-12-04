@@ -332,7 +332,9 @@ fun ScanScreen() {
         val edge = remember { Animatable(0f) }
         LaunchedEffect(result != null) { if (result != null) { edge.snapTo(0f); edge.animateTo(0.55f, tween(120)); edge.animateTo(0f, tween(650)) } }
         if (edge.value > 0.01f) Box(Modifier.fillMaxSize().border(10.dp, Good.copy(alpha = edge.value), RoundedCornerShape(36.dp)))
-        val torchBg by animateColorAsState(if (torch) Color.White else Color(0x66000000), tween(200), label = "tb")
+        val hint = tunerRef[0]?.lowLight?.value == true && !torch
+        val hp by rememberInfiniteTransition(label = "th").animateFloat(0f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "thp")
+        val torchBg by animateColorAsState(if (torch) Color.White else if (hint) Color.White.copy(alpha = 0.25f + 0.35f * hp) else Color(0x66000000), tween(200), label = "tb")
         val torchIc by animateColorAsState(if (torch) Color.Black else Color.White, tween(200), label = "ti")
         val torchDot by animateColorAsState(if (torch) Color.White else Color(0xFF222226), tween(200), label = "td")
         if (demoFeed != null || camRef[0]?.cameraInfo?.hasFlashUnit() != false) Box(
