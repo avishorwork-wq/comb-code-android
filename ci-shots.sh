@@ -32,7 +32,7 @@ adb shell uiautomator dump /sdcard/u.xml; adb pull /sdcard/u.xml out/create.xml
 adb logcat -d -s AndroidRuntime:E > out/crash.log
 
 set +e
-gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace -Pandroid.testInstrumentationRunnerArguments.class=app.combcode.MotionTest > out/motion_gradle.log 2>&1
+gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true -Pandroid.testInstrumentationRunnerArguments.class=app.combcode.MotionTest > out/motion_gradle.log 2>&1
 adb logcat -d -s MOTION:I AndroidRuntime:E > out/motion.log
 adb exec-out run-as $PKG tar c files/motion > out/motion.tar
 tail -5 out/motion_gradle.log
