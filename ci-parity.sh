@@ -7,7 +7,7 @@ gradle :app:installDebug --no-daemon
 adb shell mkdir -p /data/local/tmp/ts
 adb push ts/scenes /data/local/tmp/ts/ >/dev/null
 adb push ts/golden.json /data/local/tmp/ts/golden.json
-echo "${PARITY_STEP:-8}" > step.txt; adb push step.txt /data/local/tmp/ts/step.txt
+echo "${PARITY_STEP:-1}" > step.txt; adb push step.txt /data/local/tmp/ts/step.txt
 adb shell "run-as $PKG sh -c 'mkdir -p files/ts && cp -r /data/local/tmp/ts/. files/ts/'"
 adb shell "run-as $PKG ls files/ts | head -5"
 adb logcat -c
@@ -16,6 +16,6 @@ gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace
 set -e
 mkdir -p out
 adb logcat -d -s PARITY:I PARITY_SUMMARY:I > out/parity.log || true
-adb logcat -d -s chromium:E > out/chromium.log || true
+adb logcat -d -s chromium:E AndroidRuntime:E CameraX:W Camera2CameraImpl:W > out/chromium.log || true
 tail -3 out/parity.log
 exit 0
