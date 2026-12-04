@@ -36,7 +36,7 @@ gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace -Pandroid.injecte
 adb logcat -d -s MOTION:I AndroidRuntime:E > out/motion.log
 adb exec-out run-as $PKG tar c files/motion > out/motion.tar
 gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true -Pandroid.testInstrumentationRunnerArguments.class=app.combcode.SecureTest > out/secure_gradle.log 2>&1
-adb logcat -d -s SECURE:I AndroidRuntime:E > out/secure.log
+adb logcat -d -s SECURE:I DEMO:I AndroidRuntime:E > out/secure.log
 adb exec-out run-as $PKG tar c files/secure files/secure.log > out/secure.tar
 tail -8 out/secure_gradle.log
 tail -5 out/motion_gradle.log

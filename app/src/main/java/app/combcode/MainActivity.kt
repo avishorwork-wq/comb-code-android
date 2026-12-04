@@ -217,7 +217,7 @@ fun ScanScreen() {
                 val loop = object : Runnable { override fun run() {
                     val bm = if (showCode) feedCode else null
                     if (bm != null && engine.ready && busy.compareAndSet(false, true)) {
-                        engine.decode(bm) { r -> engine.locate(bm); busy.set(false); if (r.ok) { result = r.json; status = "Read in ${r.ms} ms" } }
+                        engine.decode(bm) { r -> android.util.Log.i("DEMO", "decode ok=${r.ok} ms=${r.ms} json=${r.json.take(60)}"); engine.locate(bm); busy.set(false); if (r.ok) { result = r.json; status = "Read in ${r.ms} ms" } }
                     }
                     h.postDelayed(this, 120) } }
                 h.postDelayed(loop, 300)
@@ -300,7 +300,7 @@ fun ScanScreen() {
             enter = androidx.compose.animation.slideInVertically(spring(0.78f, 330f)) { it / 2 } + androidx.compose.animation.fadeIn(tween(220)) + androidx.compose.animation.scaleIn(spring(0.8f, 360f), initialScale = 0.94f),
             exit = androidx.compose.animation.slideOutVertically(tween(220)) { it / 2 } + androidx.compose.animation.fadeOut(tween(180))
         ) {
-            Column(Modifier.fillMaxWidth().padding(16.dp).padding(bottom = 84.dp).clip(RoundedCornerShape(32.dp)).background(Card).border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(32.dp)).padding(horizontal = 22.dp, vertical = 20.dp)) {
+            Column(Modifier.testTag("result_card").fillMaxWidth().padding(16.dp).padding(bottom = 84.dp).clip(RoundedCornerShape(32.dp)).background(Card).border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(32.dp)).padding(horizontal = 22.dp, vertical = 20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Accent))
                     Spacer(Modifier.width(8.dp))

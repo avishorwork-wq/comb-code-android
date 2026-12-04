@@ -77,6 +77,10 @@ class SecureTest {
     @Test fun flows() {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
         val dir = File(ctx.filesDir, "secure"); dir.deleteRecursively(); dir.mkdirs(); dirG = dir
+        // long plain payload (isolates payload size from signing)
+        var sc0 = ActivityScenario.launch<MainActivity>(Intent(ctx, MainActivity::class.java).putExtra("demo_feed", "https://getcombcode.github.io/" + "x".repeat(150)))
+        try { await("result_card") } catch (e: Throwable) { android.util.Log.i("SECURE", "long plain FAILED") }
+        Thread.sleep(800); shot(dir, "long_plain.png"); sc0.close()
         // signed, verified signer
         var sc = launch("signed")
         await("sig_badge")
