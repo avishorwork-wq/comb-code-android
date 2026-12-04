@@ -33,14 +33,14 @@ class ReaderProbe {
         val signed = DemoKey.payload("https://getcombcode.github.io/secure", "signed")
         val locked = DemoKey.payload("https://getcombcode.github.io/secure", "locked")
         val cases = listOf("plain180" to txt180, "random171" to rnd, "signed" to signed, "locked" to locked, "plain36" to "https://getcombcode.github.io/secure".toByteArray())
-        for ((name, p) in cases) for (w in intArrayOf(640, 900)) for (ecc in intArrayOf(1, 2)) {
+        for ((name, p) in cases) for (w in intArrayOf(640)) for (ecc in intArrayOf(1)) for (att in 1..3) {
             val b = codeBmp(p, ecc, 0, w)
             if (b == null) { android.util.Log.i("PROBE", "$name w=$w ecc=$ecc encode failed: ${Native.lastError()}"); continue }
             val latch = CountDownLatch(1); var res: ReaderEngine.Result? = null
             engine!!.decode(b) { res = it; latch.countDown() }
             latch.await(15, TimeUnit.SECONDS)
             val r = res
-            android.util.Log.i("PROBE", "$name len=${p.size} w=$w ecc=$ecc ok=${r?.ok} ms=${r?.ms} ${(r?.json ?: "timeout").take(50)}")
+            android.util.Log.i("PROBE", "$name#$att len=${p.size} w=$w ecc=$ecc ok=${r?.ok} ms=${r?.ms} ${(r?.json ?: "timeout").take(50)}")
         }
         sc.close()
     }
