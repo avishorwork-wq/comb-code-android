@@ -160,7 +160,7 @@ private fun buildFeed(text: String, withCode: Boolean, kind: String? = null): Bi
             val sc = android.graphics.Canvas(sheet); sc.drawColor(android.graphics.Color.WHITE); sc.drawBitmap(code, pad, pad, null)
             val src = floatArrayOf(0f, 0f, sheet.width.toFloat(), 0f, sheet.width.toFloat(), sheet.height.toFloat(), 0f, sheet.height.toFloat())
             val s = 640f / sheet.width
-            val cx = 540f; val cy = 900f; val hw = sheet.width * s / 2; val hh = sheet.height * s / 2
+            val cx = 540f; val cy = 720f; val hw = sheet.width * s / 2; val hh = sheet.height * s / 2
             val dst = floatArrayOf(cx - hw + 20, cy - hh - 10, cx + hw - 5, cy - hh + 22, cx + hw + 14, cy + hh + 6, cx - hw - 12, cy + hh - 18)
             val m = android.graphics.Matrix(); m.setPolyToPoly(src, 0, dst, 0, 4)
             paint.color = android.graphics.Color.WHITE; paint.alpha = 255
@@ -217,7 +217,7 @@ fun ScanScreen() {
                 val loop = object : Runnable { override fun run() {
                     val bm = if (showCode) feedCode else null
                     if (bm != null && engine.ready && busy.compareAndSet(false, true)) {
-                        engine.decode(bm) { r -> engine.locate(bm); busy.set(false); if (r.ok) { result = r.json.take(400); status = "Read in ${r.ms} ms" } }
+                        engine.decode(bm) { r -> engine.locate(bm); busy.set(false); if (r.ok) { result = r.json; status = "Read in ${r.ms} ms" } }
                     }
                     h.postDelayed(this, 120) } }
                 h.postDelayed(loop, 300)
@@ -256,7 +256,7 @@ fun ScanScreen() {
                     engine.decode(bmp) { r ->
                         engine.locate(bmp)
                         busy.set(false)
-                        if (r.ok) { result = r.json.take(400); status = "Read in ${r.ms} ms" } else status = "Searching... (${r.json.take(40)})"
+                        if (r.ok) { result = r.json; status = "Read in ${r.ms} ms" } else status = "Searching... (${r.json.take(40)})"
                     }
                 }
                 p.unbindAll()
@@ -465,7 +465,7 @@ fun CreateScreen() {
         }
         if (signOn && keys != null) Text("Signed with this device's key  ${Secure.fingerprint(keys.second)}", color = Color(0xFF9FA0A8), fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, start = 4.dp).testTag("create_fp"))
         Spacer(Modifier.height(22.dp))
-        Box(Modifier.align(Alignment.CenterHorizontally).fillMaxWidth(0.82f).aspectRatio(1f).shadow(28.dp, RoundedCornerShape(32.dp), ambientColor = Accent.copy(alpha = 0.25f), spotColor = Accent.copy(alpha = 0.25f)).clip(RoundedCornerShape(32.dp)).background(Color.White), contentAlignment = Alignment.Center) {
+        Box(Modifier.align(Alignment.CenterHorizontally).fillMaxWidth(0.72f).aspectRatio(1f).shadow(28.dp, RoundedCornerShape(32.dp), ambientColor = Accent.copy(alpha = 0.25f), spotColor = Accent.copy(alpha = 0.25f)).clip(RoundedCornerShape(32.dp)).background(Color.White), contentAlignment = Alignment.Center) {
             val b = bmp
             if (b != null) {
                 val img = b.asImageBitmap()
