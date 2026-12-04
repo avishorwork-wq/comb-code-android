@@ -50,6 +50,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.border
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.aspectRatio
 
 class MainActivity : ComponentActivity() {
@@ -72,8 +73,13 @@ private fun decodedText(json: String): String? = try {
     } else o.optString("text").ifEmpty { null }
 } catch (e: Exception) { null }
 
-private val Accent = Color(0xFF7CF5C0)
+val Accent = Color(0xFF7CF5C0)
 private val Card = Color(0xFA0E0E10)
+
+private fun decodedBytes(json: String): ByteArray? = try {
+    val arr = org.json.JSONObject(json).optJSONArray("bytes")
+    if (arr != null) ByteArray(arr.length()) { arr.getInt(it).toByte() } else null
+} catch (e: Exception) { null }
 
 @Composable
 fun App() {
@@ -259,10 +265,18 @@ fun ScanScreen() {
                 .clickable { torch = !torch; camRef[0]?.cameraControl?.enableTorch(torch) }.padding(horizontal = 18.dp, vertical = 11.dp)
         ) { Text("Light", color = if (torch) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
         val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-        val txt = result?.let { decodedText(it) ?: it }
-        LaunchedEffect(result) { if (result != null) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) }
+        val ctxS = LocalContext.current
+        val issuers = remember { SecureReader.issuers(ctxS) }
+        var unlocked by remember(result) { mutableStateOf<Reading?>(null) }
+        var sheetOpen by remember(result) { mutableStateOf(false) }
+        val base = remember(result) { result?.let { r -> decodedBytes(r)?.let { SecureReader.interpret(it, issuers) } ?: Reading.Plain(decodedText(r) ?: r, SigInfo.none) } }
+        val reading = unlocked ?: base
+        val txt = (reading as? Reading.Plain)?.text
+        LaunchedEffect(base) { if (base is Reading.Locked) { delay(450); sheetOpen = true } }
+        if (sheetOpen && reading is Reading.Locked) PasswordSheet(reading, issuers, onOpen = { unlocked = it; sheetOpen = false }, onDismiss = { sheetOpen = false })
+        LaunchedEffect(result) { if (result != null && base !is Reading.Locked) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) }
         androidx.compose.animation.AnimatedVisibility(
-            visible = txt != null, modifier = Modifier.align(Alignment.BottomCenter),
+            visible = reading != null, modifier = Modifier.align(Alignment.BottomCenter),
             enter = androidx.compose.animation.slideInVertically(spring(0.78f, 330f)) { it / 2 } + androidx.compose.animation.fadeIn(tween(220)) + androidx.compose.animation.scaleIn(spring(0.8f, 360f), initialScale = 0.94f),
             exit = androidx.compose.animation.slideOutVertically(tween(220)) { it / 2 } + androidx.compose.animation.fadeOut(tween(180))
         ) {
@@ -274,10 +288,20 @@ fun ScanScreen() {
                     Spacer(Modifier.weight(1f))
                     Text("Rescan", color = Color(0xFF9FA0A8), fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { result = null; status = "Point at a Comb Code" }.padding(horizontal = 10.dp, vertical = 6.dp))
                 }
+                if (reading != null && reading.sig.state != SigInfo.NONE) { Spacer(Modifier.height(12.dp)); SigBadge(reading.sig) }
                 Spacer(Modifier.height(12.dp))
+                val c = LocalContext.current
+                if (reading is Reading.Locked) {
+                    Row(verticalAlignment = Alignment.CenterVertically) { LockGlyph(Modifier.size(34.dp)); Spacer(Modifier.width(12.dp)); Column { Text("Locked", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold); Text("Password required", color = Color(0xFF9FA0A8), fontSize = 14.sp) } }
+                    Spacer(Modifier.height(18.dp))
+                    PillButton("Enter password", primary = true, modifier = Modifier.fillMaxWidth()) { sheetOpen = true }
+                } else if (reading is Reading.Bad) {
+                    Text(reading.msg, color = Bad, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(18.dp))
+                    PillButton("Scan again", primary = true, modifier = Modifier.fillMaxWidth()) { result = null; status = "Point at a Comb Code" }
+                } else {
                 Text(txt ?: "", color = Color.White, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, maxLines = 4, letterSpacing = (-0.2).sp)
                 Spacer(Modifier.height(18.dp))
-                val c = LocalContext.current
                 val isUrl = txt?.startsWith("http") == true
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (isUrl) PillButton("Open", primary = true, modifier = Modifier.weight(1.25f)) { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(txt))) }
@@ -286,6 +310,7 @@ fun ScanScreen() {
                         val i = android.content.Intent(android.content.Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, txt) }
                         c.startActivity(android.content.Intent.createChooser(i, null))
                     }
+                }
                 }
             }
         }

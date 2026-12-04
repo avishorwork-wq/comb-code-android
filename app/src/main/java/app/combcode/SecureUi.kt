@@ -1,0 +1,137 @@
+package app.combcode
+
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+val Good = Color(0xFF34D17A)
+val Warn = Color(0xFFFFB84D)
+val Bad = Color(0xFFFF6B63)
+
+@Composable
+fun SigBadge(sig: SigInfo, modifier: Modifier = Modifier) {
+    if (sig.state == SigInfo.NONE) return
+    val (c, label) = when (sig.state) {
+        SigInfo.VERIFIED -> Good to "Verified by ${sig.name}"
+        SigInfo.UNKNOWN -> Warn to "Signed, unknown signer"
+        else -> Bad to "Not verified"
+    }
+    Row(modifier.testTag("sig_badge").clip(RoundedCornerShape(50)).background(c.copy(alpha = 0.14f)).border(1.dp, c.copy(alpha = 0.35f), RoundedCornerShape(50)).padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.size(16.dp)) {
+            drawCircle(c)
+            val s = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round)
+            if (sig.state == SigInfo.VERIFIED) {
+                drawLine(Color.Black, Offset(size.width * .28f, size.height * .52f), Offset(size.width * .44f, size.height * .68f), s.width, StrokeCap.Round)
+                drawLine(Color.Black, Offset(size.width * .44f, size.height * .68f), Offset(size.width * .74f, size.height * .34f), s.width, StrokeCap.Round)
+            } else if (sig.state == SigInfo.INVALID) {
+                drawLine(Color.Black, Offset(size.width * .32f, size.height * .32f), Offset(size.width * .68f, size.height * .68f), s.width, StrokeCap.Round)
+                drawLine(Color.Black, Offset(size.width * .68f, size.height * .32f), Offset(size.width * .32f, size.height * .68f), s.width, StrokeCap.Round)
+            } else {
+                drawLine(Color.Black, Offset(size.width * .5f, size.height * .28f), Offset(size.width * .5f, size.height * .55f), s.width, StrokeCap.Round)
+                drawCircle(Color.Black, 1.4.dp.toPx(), Offset(size.width * .5f, size.height * .72f))
+            }
+        }
+        Spacer(Modifier.width(7.dp))
+        Column {
+            Text(label, color = c, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            if (sig.fp.isNotEmpty() && sig.state != SigInfo.VERIFIED) Text(sig.fp, color = c.copy(alpha = .7f), fontSize = 11.sp, letterSpacing = 0.4.sp)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PasswordSheet(locked: Reading.Locked, issuers: List<Issuers.Issuer>, onOpen: (Reading) -> Unit, onDismiss: () -> Unit) {
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var pw by remember { mutableStateOf("") }
+    var show by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var err by remember { mutableStateOf<String?>(null) }
+    val shake = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { try { focus.requestFocus() } catch (_: Exception) {} }
+    fun submit() {
+        if (pw.isEmpty() || busy) return
+        busy = true; err = null
+        scope.launch {
+            val r = withContext(Dispatchers.Default) { SecureReader.unlock(locked.bytes, pw, issuers) }
+            busy = false
+            if (r is Reading.Bad) {
+                err = r.msg; haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                shake.snapTo(0f); shake.animateTo(0f, keyframes { durationMillis = 360; -14f at 50; 12f at 110; -9f at 170; 6f at 230; -3f at 290; 0f at 360 })
+            } else { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onOpen(r) }
+        }
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = Color(0xFF151517), contentColor = Color.White,
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp), dragHandle = { BottomSheetDefaults.DragHandle(color = Color(0x55FFFFFF)) }) {
+        Column(Modifier.fillMaxWidth().testTag("pw_sheet").padding(horizontal = 24.dp).padding(bottom = 28.dp).navigationBarsPadding().imePadding()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LockGlyph(Modifier.size(40.dp))
+                Spacer(Modifier.width(14.dp))
+                Column {
+                    Text("Locked Comb Code", fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp)
+                    Text("Enter the password to open it", fontSize = 14.sp, color = Color(0xFF9FA0A8))
+                }
+            }
+            if (locked.sig.state != SigInfo.NONE) { Spacer(Modifier.height(14.dp)); SigBadge(locked.sig) }
+            Spacer(Modifier.height(18.dp))
+            OutlinedTextField(pw, { pw = it; err = null }, Modifier.fillMaxWidth().focusRequester(focus).graphicsLayer { translationX = shake.value * density }.testTag("pw_field"),
+                singleLine = true, placeholder = { Text("Password") }, isError = err != null, shape = RoundedCornerShape(18.dp),
+                visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { submit() }),
+                trailingIcon = { Text(if (show) "Hide" else "Show", color = Color(0xFF9FA0A8), fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { show = !show }.padding(horizontal = 12.dp, vertical = 8.dp)) },
+                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Accent, unfocusedBorderColor = Color(0x33FFFFFF), errorBorderColor = Bad, cursorColor = Accent, focusedContainerColor = Color(0xFF1B1B1E), unfocusedContainerColor = Color(0xFF1B1B1E), errorContainerColor = Color(0xFF1B1B1E)))
+            Box(Modifier.heightIn(min = 26.dp).padding(top = 8.dp)) { if (err != null) Text(err!!, color = Bad, fontSize = 13.sp, modifier = Modifier.testTag("pw_error")) }
+            Spacer(Modifier.height(6.dp))
+            Box(Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(50)).background(if (pw.isEmpty() && !busy) Color(0xFF2A2A2E) else Accent).clickable(enabled = !busy) { submit() }.testTag("pw_unlock"), contentAlignment = Alignment.Center) {
+                if (busy) Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(20.dp), color = Color.Black, strokeWidth = 2.5.dp); Spacer(Modifier.width(10.dp)); Text("Unlocking", color = Color.Black, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
+                else Text("Unlock", color = if (pw.isEmpty()) Color(0xFF7C7D85) else Color.Black, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            }
+        }
+    }
+}
+
+@Composable
+fun LockGlyph(modifier: Modifier = Modifier, tint: Color = Accent) {
+    Canvas(modifier) {
+        val w = size.width; val h = size.height; val sw = w * 0.075f
+        drawRoundRect(tint, Offset(w * .2f, h * .45f), androidx.compose.ui.geometry.Size(w * .6f, h * .4f), androidx.compose.ui.geometry.CornerRadius(w * .1f))
+        drawArc(tint, 180f, 180f, false, Offset(w * .3f, h * .14f), androidx.compose.ui.geometry.Size(w * .4f, h * .5f), style = Stroke(sw, cap = StrokeCap.Round))
+        drawCircle(Color(0xFF151517), w * .06f, Offset(w * .5f, h * .62f))
+    }
+}
