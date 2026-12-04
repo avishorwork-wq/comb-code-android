@@ -122,7 +122,23 @@ fun PillButton(label: String, primary: Boolean = false, modifier: Modifier = Mod
     }
 }
 
-private fun buildFeed(text: String, withCode: Boolean): Bitmap {
+object DemoKey {
+    val priv = ByteArray(32) { (it * 7 + 11).toByte() }
+    val pub: ByteArray by lazy { Secure.p256Keygen(priv) }
+    const val PW = "demo1234"
+    fun payload(text: String, kind: String?): ByteArray {
+        val raw = text.toByteArray(Charsets.UTF_8)
+        return when (kind) {
+            "signed" -> Secure.seal(raw, "", "pbkdf2", priv, pub)
+            "locked" -> Secure.seal(raw, PW, "argon2id", null, null)
+            "locked_signed" -> Secure.seal(raw, PW, "argon2id", priv, pub)
+            "tampered" -> Secure.seal(raw, "", "pbkdf2", priv, pub).also { it[6] = (it[6].toInt() xor 1).toByte() }
+            else -> raw
+        }
+    }
+}
+
+private fun buildFeed(text: String, withCode: Boolean, kind: String? = null): Bitmap {
     val w = 1080; val h = 1920
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val c = android.graphics.Canvas(bmp)
@@ -133,7 +149,7 @@ private fun buildFeed(text: String, withCode: Boolean): Bitmap {
     val rnd = java.util.Random(7)
     for (i in 0 until 14) { paint.color = android.graphics.Color.argb(26 + rnd.nextInt(30), 255, 255, 255); c.drawCircle(rnd.nextFloat() * w, rnd.nextFloat() * h, 50f + rnd.nextFloat() * 130f, paint) }
     if (withCode) {
-        val r = Native.encode(text.toByteArray(Charsets.UTF_8), -1, 1, 0, 12)
+        val r = Native.encode(DemoKey.payload(text, kind), -1, 1, 0, 12)
         if (r != null) {
             val cw = r[0]; val ch = r[1]
             val px = IntArray(cw * ch) { r[2 + it] or 0xFF000000.toInt() }
@@ -160,6 +176,7 @@ fun ScanScreen() {
     val debuggable = ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
     val extras = (ctx as? android.app.Activity)?.intent
     val demoFeed: String? = if (debuggable) extras?.getStringExtra("demo_feed") else null
+    val demoKind: String? = if (debuggable) extras?.getStringExtra("demo_secure") else null
     var granted by remember { mutableStateOf(demoFeed != null || ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     LaunchedEffect(Unit) { if (!granted) launcher.launch(Manifest.permission.CAMERA) }
@@ -182,7 +199,7 @@ fun ScanScreen() {
     var feedCode by remember { mutableStateOf<Bitmap?>(null) }
     var showCode by remember { mutableStateOf(false) }
     if (demoFeed != null) {
-        LaunchedEffect(Unit) { feedBmp = buildFeed(demoFeed, false); feedCode = buildFeed(demoFeed, true) }
+        LaunchedEffect(Unit) { feedBmp = buildFeed(demoFeed, false); feedCode = withContext(kotlinx.coroutines.Dispatchers.Default) { buildFeed(demoFeed, true, demoKind) } }
         LaunchedEffect(Unit) { val t0 = withFrameMillis { it }; while (withFrameMillis { it } - t0 < 1800) {}; showCode = true }
     }
     DisposableEffect(Unit) { onDispose { engineRef[0]?.destroy(); engineRef[0] = null } }
@@ -267,7 +284,7 @@ fun ScanScreen() {
         ) { Text("Light", color = if (torch) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
         val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
         val ctxS = LocalContext.current
-        val issuers = remember { SecureReader.issuers(ctxS) }
+        val issuers = remember { SecureReader.issuers(ctxS) + (if (demoKind != null) listOf(Issuers.Issuer("Demo Signer", Secure.fingerprint(DemoKey.pub))) else emptyList()) }
         var unlocked by remember(result) { mutableStateOf<Reading?>(null) }
         var sheetOpen by remember(result) { mutableStateOf(false) }
         val base = remember(result) { result?.let { r -> decodedBytes(r)?.let { SecureReader.interpret(it, issuers) } ?: Reading.Plain(decodedText(r) ?: r, SigInfo.none) } }
