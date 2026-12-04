@@ -239,7 +239,9 @@ fun Reticle(locked: Boolean, box: FloatArray?) {
             val cx = (box[0] + box[2] / 2) * sc + ox; val cy = (box[1] + box[3] / 2) * sc + oy
             val hw = box[2] * sc * pad / 2; val hh = box[3] * sc * pad / 2 * 1.0f
             val half = maxOf(hw, hh) * 1.12f
-            tl = cx - half; tr = cx + half; tt = cy - half; tb = cy + half
+            val m = 40f; val hf = minOf(half, minOf(vw, vh) / 2 - m)
+            val ccx = cx.coerceIn(m + hf, vw - m - hf); val ccy = cy.coerceIn(m + hf, vh - m - hf)
+            tl = ccx - hf; tr = ccx + hf; tt = ccy - hf; tb = ccy + hf
         } else {
             val side = minOf(vw, vh) * 0.68f
             tl = (vw - side) / 2; tt = (vh - side) / 2 - vh * 0.04f; tr = tl + side; tb = tt + side
