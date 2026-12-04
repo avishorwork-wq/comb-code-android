@@ -89,6 +89,24 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
         main.postDelayed({ if (spare == null && slot.ready) spare = build() }, 800)
     }
 
+    private inner class Bridge {
+        @JavascriptInterface fun box(fw: Int, fh: Int, sx: Int, sy: Int, bw: Int, bh: Int) {
+            val b = if (bw > 0 && bh > 0) floatArrayOf(sx.toFloat(), sy.toFloat(), bw.toFloat(), bh.toFloat(), fw.toFloat(), fh.toFloat()) else null
+            main.post { onBox?.invoke(b) }
+        }
+        @JavascriptInterface fun gate(id: Int, fw: Int, fh: Int, sx: Int, sy: Int, bw: Int, bh: Int, ms: Int) {
+            val b = if (bw > 0 && bh > 0) floatArrayOf(sx.toFloat(), sy.toFloat(), bw.toFloat(), bh.toFloat(), fw.toFloat(), fh.toFloat()) else null
+            val cb = synchronized(gates) { gates.remove(id) }
+            main.post { onBox?.invoke(b); cb?.invoke(b) }
+        }
+        @JavascriptInterface fun done(id: Int, json: String, ok: Boolean) {
+            val t0 = started.remove(id) ?: 0L
+            val cb = synchronized(pending) { pending.remove(id) }
+            val r = Result(ok, json, System.currentTimeMillis() - t0)
+            main.post { cb?.invoke(r) }
+        }
+    }
+
     /** One frame in flight at a time is the caller's job. Bitmap must be ARGB_8888. */
     fun decode(bmp: Bitmap, maxMs: Long = 0L, cb: (Result) -> Unit) {
         val buf = ByteBuffer.allocate(bmp.byteCount)
