@@ -563,7 +563,7 @@ fun SlideChips(labels: List<String>, sel: Int, modifier: Modifier = Modifier, on
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             labels.forEachIndexed { i, l ->
                 val c by animateColorAsState(if (i == si) Color.White else Color(0xFF9FA0A8), tween(300), label = "c")
-                Box(Modifier.height(40.dp).clip(RoundedCornerShape(50)).border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(50))
+                Box(Modifier.testTag("chip_" + l).height(40.dp).clip(RoundedCornerShape(50)).border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(50))
                     .onGloballyPositioned { xs[i] = it.positionInParent().x; ws[i] = it.size.width.toFloat() }
                     .clickable { onSel(i) }.padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
                     Text(l, color = c, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
