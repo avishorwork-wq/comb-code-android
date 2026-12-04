@@ -17,7 +17,7 @@ W=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); X=$(( ${W%x*} * 62 /
 adb shell input tap $X $Y; sleep 3; adb exec-out screencap -p > out/create_1.png
 adb shell am force-stop $PKG
 adb shell am start -n $PKG/app.combcode.MainActivity; sleep 6
-adb shell screenrecord --size 540x1200 --bit-rate 8000000 --time-limit 40 /sdcard/ui.mp4 &
+adb shell dumpsys activity activities | grep -m1 topResumedActivity > out/top.txt; adb shell screenrecord --size 540x1200 --bit-rate 8000000 --time-limit 40 /sdcard/ui.mp4 &
 RP=$!; sleep 2
 XS=$(( ${W%x*} * 38 / 100 ))
 adb shell input tap $X $Y; sleep 2; adb shell input tap $XS $Y; sleep 2; adb shell input tap $X $Y; sleep 2; adb shell input tap $XS $Y; sleep 2
