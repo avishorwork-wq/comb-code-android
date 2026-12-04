@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euxo pipefail
+if [ -f widget.flag ]; then bash ci-widget.sh; exit 0; fi
 if [ -f trackonly.flag ]; then
   PKG=app.combcode.scanner
   export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"; echo "sdk.dir=$ANDROID_HOME" > local.properties

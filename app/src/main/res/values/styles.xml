@@ -1,0 +1,3 @@
+<resources>
+  <style name="Invisible" parent="@android:style/Theme.Translucent.NoTitleBar"><item name="android:windowAnimationStyle">@null</item></style>
+</resources>
