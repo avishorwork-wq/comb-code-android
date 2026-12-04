@@ -11,7 +11,7 @@ class QuadTracker(var predict: Boolean = false, var maxLeadMs: Float = 60f) {
     private var ref: FloatArray? = null       // locator box [x,y,w,h] matched to base
     var fw = 0f; var fh = 0f
     private var lcx = 0f; private var lcy = 0f; private var lt = 0L; private var vx = 0f; private var vy = 0f
-    private var sx = 0f; private var sy = 0f; private var haveS = false
+    private var haveS = false; private var decel = false
 
     fun reset() { base = null; ref = null; haveS = false; vx = 0f; vy = 0f }
     fun start(q: FloatArray) { base = q.copyOf(8); fw = q[8]; fh = q[9]; ref = null; haveS = false; vx = 0f; vy = 0f }
@@ -27,12 +27,15 @@ class QuadTracker(var predict: Boolean = false, var maxLeadMs: Float = 60f) {
         if (lt != 0L && tMs > lt) {
             val dt = (tMs - lt).toFloat()
             val ivx = (cx - lcx) / dt; val ivy = (cy - lcy) / dt
-            vx = if (haveS) vx * 0.6f + ivx * 0.4f else ivx; vy = if (haveS) vy * 0.6f + ivy * 0.4f else ivy
+            // sudden stop / direction change: velocity drops >40% or flips sign. Follow the measurement, no lead this frame.
+            val prevSp = Math.hypot(vx.toDouble(), vy.toDouble()); val nowSp = Math.hypot(ivx.toDouble(), ivy.toDouble())
+            decel = haveS && (ivx * vx + ivy * vy <= 0f || nowSp < 0.6 * prevSp)
+            if (decel) { vx = ivx; vy = ivy } else { vx = if (haveS) vx * 0.6f + ivx * 0.4f else ivx; vy = if (haveS) vy * 0.6f + ivy * 0.4f else ivy }
             haveS = true
         }
         lcx = cx; lcy = cy; lt = tMs
         var px = cx; var py = cy
-        if (predict && haveS) {
+        if (predict && haveS && !decel) {
             val lead = minOf(latencyMs, maxLeadMs)
             val speed = Math.hypot(vx.toDouble(), vy.toDouble()).toFloat() * 1000f
             if (speed > 40f) { px += vx * lead; py += vy * lead }   // ignore sub-40px/s jitter

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euxo pipefail
 if [ -f trackonly.flag ]; then
+  PKG=app.combcode.scanner
   export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"; echo "sdk.dir=$ANDROID_HOME" > local.properties
   gradle :app:installDebug --no-daemon; mkdir -p out; set +e
   for T in TrackTest AnimTest; do gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true -Pandroid.testInstrumentationRunnerArguments.class=app.combcode.$T > out/${T}_gradle.log 2>&1; done
