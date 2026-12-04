@@ -587,7 +587,7 @@ fun CreateScreen() {
                 }
             }
             if (ct == "wifi") { val secs = listOf("WPA", "WEP", "nopass"); SlideChips(listOf("WPA/WPA2", "WEP", "None"), secs.indexOf(fv["sec"] ?: "WPA").coerceAtLeast(0)) { fv["sec"] = secs[it] } }
-        } }
+        } } }
         val cap = remember(ecc, color) { try { Native.capacity(5, ecc, if (color) 0 else 1) } catch (e: Throwable) { 0 } }
         val nbytes = effText.toByteArray(Charsets.UTF_8).size
         val over = cap > 0 && nbytes > cap
