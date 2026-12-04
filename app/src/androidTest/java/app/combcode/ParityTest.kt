@@ -64,6 +64,7 @@ class ParityTest {
             val g = golden.getJSONObject(k)
             val f = File(dir, k.let { if (it.startsWith("scenes/")) it else "scenes/$it" })
             val bmp = BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888 }) ?: continue
+            if (CodeLike.flat(bmp)) { n++; if (g.optBoolean("expect_read")) exp++; android.util.Log.i("PARITYB", JSONObject().put("scene", k).put("expect_read", g.optBoolean("expect_read")).put("read", false).put("match", false).put("gate_null", true).put("gate_ms", 0).put("cut", false).put("ms", 0).put("flat", true).toString()); continue }
             val ts = System.currentTimeMillis()
             val gl = CountDownLatch(1); var gb: FloatArray? = null
             engine!!.locateGate(bmp) { gb = it; gl.countDown() }

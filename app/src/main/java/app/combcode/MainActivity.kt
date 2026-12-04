@@ -307,6 +307,7 @@ fun ScanScreen() {
                     }
                     // steady state (a code was boxed in the last 400 ms): decode straight away, no gate, no added latency
                     if (System.currentTimeMillis() - lastBoxed < 400) decodeIt()
+                    else if (CodeLike.flat(bmp)) { busy.set(false); failN++; status = "Searching..." }   // no detail at all: nothing to read, skip gate and decode
                     else engine.locateGate(bmp) { gb ->
                         val now = System.currentTimeMillis()
                         if (gb != null) lastBoxed = now
