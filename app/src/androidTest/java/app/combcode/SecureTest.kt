@@ -68,32 +68,38 @@ class SecureTest {
         return ActivityScenario.launch(Intent(ctx, MainActivity::class.java).putExtra("demo_feed", "https://getcombcode.github.io/secure").putExtra("demo_secure", kind))
     }
 
+    private var dirG: File? = null
+    private fun await(tag: String, present: Boolean = true) {
+        try { rule.waitUntil(45000) { (rule.onAllNodesWithTagCount(tag) > 0) == present } }
+        catch (e: Throwable) { shot(dirG!!, "FAIL_" + tag + "_" + System.currentTimeMillis() % 100000 + ".png"); throw e }
+    }
+
     @Test fun flows() {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val dir = File(ctx.filesDir, "secure"); dir.deleteRecursively(); dir.mkdirs()
+        val dir = File(ctx.filesDir, "secure"); dir.deleteRecursively(); dir.mkdirs(); dirG = dir
         // signed, verified signer
         var sc = launch("signed")
-        rule.waitUntil(60000) { rule.onAllNodesWithTagCount("sig_badge") > 0 }
+        await("sig_badge")
         Thread.sleep(1200); shot(dir, "signed_verified.png"); sc.close()
         // tampered
         sc = launch("tampered")
-        rule.waitUntil(60000) { rule.onAllNodesWithTagCount("sig_badge") > 0 }
+        await("sig_badge")
         Thread.sleep(1200); shot(dir, "tampered.png"); sc.close()
         // locked + signed: sheet, wrong pw, right pw
         sc = launch("locked_signed")
-        rule.waitUntil(60000) { rule.onAllNodesWithTagCount("pw_field") > 0 }
+        await("pw_field")
         Thread.sleep(1200); shot(dir, "locked_sheet.png")
         rule.onNodeWithTag("pw_field").performTextInput("wrongpass")
         rule.onNodeWithTag("pw_unlock").performClick()
-        rule.waitUntil(60000) { rule.onAllNodesWithTagCount("pw_error") > 0 }
+        await("pw_error")
         Thread.sleep(700); shot(dir, "locked_wrong.png")
         rule.onNodeWithTag("pw_field").performTextInput("") // keep focus
         sc.close()
         sc = launch("locked_signed")
-        rule.waitUntil(60000) { rule.onAllNodesWithTagCount("pw_field") > 0 }
+        await("pw_field")
         rule.onNodeWithTag("pw_field").performTextInput(DemoKey.PW)
         rule.onNodeWithTag("pw_unlock").performClick()
-        rule.waitUntil(60000) { rule.onAllNodesWithTagCount("pw_field") == 0 }
+        await("pw_field", false)
         Thread.sleep(1500); shot(dir, "unlocked_verified.png")
         sc.close()
         android.util.Log.i("SECURE", "flows done")
