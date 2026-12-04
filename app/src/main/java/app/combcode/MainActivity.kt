@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.aspectRatio
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(b: Bundle?) {
@@ -61,7 +63,7 @@ private fun decodedText(json: String): String? = try {
 } catch (e: Exception) { null }
 
 private val Accent = Color(0xFF7CF5C0)
-private val Card = Color(0xE6141414)
+private val Card = Color(0xFA0E0E10)
 
 @Composable
 fun App() {
@@ -171,11 +173,11 @@ fun ScanScreen() {
             enter = androidx.compose.animation.slideInVertically(androidx.compose.animation.core.spring(0.8f, 380f)) { it } + androidx.compose.animation.fadeIn(),
             exit = androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut()
         ) {
-            Column(Modifier.fillMaxWidth().padding(16.dp).padding(bottom = 76.dp).clip(RoundedCornerShape(28.dp)).background(Card).padding(20.dp)) {
-                Text("Comb Code", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Column(Modifier.fillMaxWidth().padding(16.dp).padding(bottom = 84.dp).clip(RoundedCornerShape(28.dp)).background(Card).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(28.dp)).padding(22.dp)) {
+                Text("COMB CODE", color = Accent, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                 Spacer(Modifier.height(6.dp))
-                Text(txt ?: "", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Medium, maxLines = 6)
-                Spacer(Modifier.height(14.dp))
+                Text(txt ?: "", color = Color.White, fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold, maxLines = 6)
+                Spacer(Modifier.height(18.dp))
                 val c = LocalContext.current
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PillButton("Copy") { (c.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Comb Code", txt)) }
@@ -195,8 +197,8 @@ fun ScanScreen() {
 
 @Composable
 fun PillButton(label: String, onClick: () -> Unit) {
-    Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF2A2A2A)).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF2E2E32)).clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 13.dp)) {
+        Text(label, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -247,7 +249,8 @@ fun CreateScreen() {
             listOf("10%", "20%", "30%", "40%").forEachIndexed { i, l -> FilterChip(ecc == i, { ecc = i }, label = { Text(l) }) }
         }
         Spacer(Modifier.height(16.dp))
-        Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White), contentAlignment = Alignment.Center) {
+        Spacer(Modifier.weight(1f))
+        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(28.dp)).background(Color.White), contentAlignment = Alignment.Center) {
             val b = bmp
             if (b != null) {
                 val img = b.asImageBitmap()
@@ -259,5 +262,8 @@ fun CreateScreen() {
                 }
             } else Text(err ?: "…", color = Color.Black)
         }
+        Spacer(Modifier.height(14.dp))
+        Text("Point any Comb Code scanner at this", color = Color(0xFF9A9AA0), fontSize = 14.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+        Spacer(Modifier.weight(1f))
     }
 }

@@ -14,6 +14,18 @@ adb shell am start -n $PKG/app.combcode.MainActivity --es demo_result "https://g
 sleep 8; adb exec-out screencap -p > out/result.png
 W=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); X=$(( ${W%x*} * 62 / 100 )); Y=$(( ${W#*x} * 93 / 100 ))
 adb shell input tap $X $Y; sleep 3; adb exec-out screencap -p > out/create_1.png
+adb shell am force-stop $PKG
+adb shell am start -n $PKG/app.combcode.MainActivity; sleep 6
+adb shell screenrecord --size 540x1200 --bit-rate 4000000 --time-limit 40 /sdcard/ui.mp4 &
+RP=$!; sleep 2
+XS=$(( ${W%x*} * 38 / 100 ))
+adb shell input tap $X $Y; sleep 2; adb shell input tap $XS $Y; sleep 2; adb shell input tap $X $Y; sleep 2; adb shell input tap $XS $Y; sleep 2
+adb shell am start -n $PKG/app.combcode.MainActivity --es demo_result "https://getcombcode.github.io/"; sleep 5
+adb shell am start -n $PKG/app.combcode.MainActivity; sleep 1
+adb shell pkill -2 screenrecord; sleep 3; adb pull /sdcard/ui.mp4 out/ui.mp4
+adb shell am force-stop $PKG; adb shell am start -n $PKG/app.combcode.MainActivity --es demo_result "https://getcombcode.github.io/"; sleep 8; adb exec-out screencap -p > out/result2.png
+adb shell input tap $X $Y; sleep 3; adb exec-out screencap -p > out/create2.png
+adb exec-out screencap -p > /dev/null
 adb shell uiautomator dump /sdcard/u.xml; adb pull /sdcard/u.xml out/create.xml
 adb logcat -d -s AndroidRuntime:E > out/crash.log
 exit 0
