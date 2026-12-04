@@ -50,6 +50,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.border
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.verticalScroll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -91,11 +92,11 @@ fun App() {
     LaunchedEffect(Unit) { shown = true }
     val appAlpha by animateFloatAsState(if (shown) 1f else 0f, tween(520, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)), label = "in")
     val appScale by animateFloatAsState(if (shown) 1f else 0.96f, tween(620, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)), label = "sc")
-    val p by animateFloatAsState(if (tab == 1) 1f else 0f, tween(440, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)), label = "page")
+    val p by animateFloatAsState(if (tab == 1) 1f else 0f, tween(340, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)), label = "page")
     val pillX by animateDpAsState(if (tab == 0) 0.dp else 120.dp, spring(0.82f, 520f), label = "pill")
     Box(Modifier.fillMaxSize().background(Color.Black).graphicsLayer { alpha = appAlpha; scaleX = appScale; scaleY = appScale }) {
-        Box(Modifier.fillMaxSize().graphicsLayer { translationX = -size.width * 0.14f * p; alpha = 1f - 0.65f * p; val s = 1f - 0.03f * p; scaleX = s; scaleY = s }) { ScanScreen() }
-        if (p > 0.001f) Box(Modifier.fillMaxSize().graphicsLayer { translationX = size.width * 0.2f * (1f - p); alpha = ((p - 0.1f) / 0.9f).coerceIn(0f, 1f) }.background(Color.Black)) { CreateScreen() }
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = (1f - p / 0.35f).coerceIn(0f, 1f) }) { ScanScreen() }
+        if (p > 0.001f) Box(Modifier.fillMaxSize().graphicsLayer { val a = ((p - 0.3f) / 0.7f).coerceIn(0f, 1f); alpha = a; val s = 0.94f + 0.06f * a; scaleX = s; scaleY = s }.background(Color.Black)) { CreateScreen() }
         Box(
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 18.dp)
                 .clip(RoundedCornerShape(50)).background(Color(0xD0121214)).border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(50)).padding(5.dp)
@@ -279,6 +280,10 @@ fun ScanScreen() {
         Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(180.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent))))
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(340.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))))
         Reticle(locked = result != null, box = box)
+        val pulse by animateFloatAsState(if (result != null) 0f else 0f, label = "x")
+        val edge = remember { Animatable(0f) }
+        LaunchedEffect(result) { if (result != null) { edge.snapTo(0.55f); edge.animateTo(0f, tween(650)) } }
+        if (edge.value > 0.01f) Box(Modifier.fillMaxSize().border(10.dp, Good.copy(alpha = edge.value), RoundedCornerShape(36.dp)))
         if (demoFeed != null || camRef[0]?.cameraInfo?.hasFlashUnit() != false) Box(
             Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp).clip(RoundedCornerShape(50))
                 .background(if (torch) Color.White else Color(0x66000000)).border(1.dp, Color(0x26FFFFFF), RoundedCornerShape(50))
@@ -300,7 +305,11 @@ fun ScanScreen() {
             enter = androidx.compose.animation.slideInVertically(spring(0.78f, 330f)) { it / 2 } + androidx.compose.animation.fadeIn(tween(220)) + androidx.compose.animation.scaleIn(spring(0.8f, 360f), initialScale = 0.94f),
             exit = androidx.compose.animation.slideOutVertically(tween(220)) { it / 2 } + androidx.compose.animation.fadeOut(tween(180))
         ) {
-            Column(Modifier.testTag("result_card").fillMaxWidth().padding(16.dp).padding(bottom = 84.dp).clip(RoundedCornerShape(32.dp)).background(Card).border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(32.dp)).padding(horizontal = 22.dp, vertical = 20.dp)) {
+            var dragY by remember { mutableStateOf(0f) }
+            val dragA by animateFloatAsState(dragY, if (dragY == 0f) spring(0.8f, 400f) else spring(stiffness = 4000f), label = "drag")
+            Column(Modifier.testTag("result_card").offset { androidx.compose.ui.unit.IntOffset(0, dragA.toInt()) }.pointerInput(Unit) {
+                androidx.compose.foundation.gestures.detectVerticalDragGestures(onDragEnd = { if (dragY > 160f) { result = null; status = "Point at a Comb Code" }; dragY = 0f }, onDragCancel = { dragY = 0f }) { _, d -> dragY = (dragY + d).coerceAtLeast(0f) }
+            }.fillMaxWidth().padding(16.dp).padding(bottom = 84.dp).clip(RoundedCornerShape(32.dp)).background(Card).border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(32.dp)).padding(horizontal = 22.dp, vertical = 20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Accent))
                     Spacer(Modifier.width(8.dp))
