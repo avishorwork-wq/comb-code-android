@@ -23,6 +23,6 @@ dependencies {
   implementation("androidx.camera:camera-view:1.3.4"); implementation("androidx.webkit:webkit:1.11.0")
 }
 dependencies {
-  androidTestImplementation("androidx.test:runner:1.5.2")
+  androidTestImplementation("androidx.test:runner:1.5.2"); androidTestImplementation("androidx.test:rules:1.5.0"); androidTestImplementation("androidx.test:core:1.5.0")
   androidTestImplementation("androidx.test.ext:junit:1.1.5")
 }
