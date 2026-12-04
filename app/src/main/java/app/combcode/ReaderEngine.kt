@@ -84,7 +84,7 @@ class ReaderEngine(private val ctx: Context, parent: ViewGroup) {
     }
 
     /** One frame in flight at a time is the caller's job. Bitmap must be ARGB_8888. */
-    fun decode(bmp: Bitmap, cb: (Result) -> Unit) {
+    fun decode(bmp: Bitmap, maxMs: Long = 0L, cb: (Result) -> Unit) {
         val buf = ByteBuffer.allocate(bmp.byteCount)
         bmp.copyPixelsToBuffer(buf)
         val w = bmp.width; val h = bmp.height
@@ -99,6 +99,8 @@ class ReaderEngine(private val ctx: Context, parent: ViewGroup) {
           Android.done($id,JSON.stringify(res,(k,v)=>(v instanceof Uint8Array||v instanceof Uint8ClampedArray)?Array.from(v):v),true);
         }catch(e){Android.done($id,String(e&&e.message||e),false)}})()"""
         main.post { web.evaluateJavascript(js, null) }
+        // watchdog: a frame that does not read within maxMs is stopped inside the reader, so the next frame is never stuck behind it
+        if (maxMs > 0) main.postDelayed({ if (synchronized(pending) { pending.containsKey(id) }) web.evaluateJavascript("try{PrismBoundedWorker.stop()}catch(e){}", null) }, maxMs)
     }
 
     /** Cheap gate before decode: the locator finds the code area (about 20 ms) or says there is none. */
