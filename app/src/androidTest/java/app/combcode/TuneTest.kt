@@ -53,4 +53,39 @@ class TuneTest {
         run("off_a", false); run("on", true); run("off_b", false)
         sc.close()
     }
+
+    /** Parallel decode: 1 engine vs 2 engines (2 worker WebViews) on a stream of unreadable frames ending in a readable one. */
+    @Test fun parallelDecode() {
+        val engines = ArrayList<ReaderEngine>()
+        val sc = androidx.test.core.app.ActivityScenario.launch(MainActivity::class.java)
+        sc.onActivity { a -> val root = a.findViewById<android.view.ViewGroup>(android.R.id.content); repeat(2) { engines.add(ReaderEngine(a, root)) } }
+        val t0 = System.currentTimeMillis()
+        while (!(engines.size == 2 && engines.all { it.ready }) && System.currentTimeMillis() - t0 < 90000) Thread.sleep(200)
+        val good = frame()
+        val bad = android.graphics.Bitmap.createBitmap(1280, 720, android.graphics.Bitmap.Config.ARGB_8888).also { val c = android.graphics.Canvas(it); c.drawColor(0xFF777777.toInt()); val p = android.graphics.Paint(); p.color = 0xFF999999.toInt(); for (i in 0 until 40) c.drawRect(i * 32f, 100f, i * 32f + 14f, 600f, p) }
+        val N = 12
+        fun run(n: Int, label: String) {
+            val ttr = ArrayList<Long>(); val jank = ArrayList<Long>(); val ok = ArrayList<Boolean>()
+            repeat(6) {
+                val main = android.os.Handler(android.os.Looper.getMainLooper()); var last = System.nanoTime(); var mx = 0L; val stop = java.util.concurrent.atomic.AtomicBoolean(false)
+                val tick = object : Runnable { override fun run() { val now = System.nanoTime(); mx = maxOf(mx, (now - last) / 1_000_000); last = now; if (!stop.get()) main.postDelayed(this, 8) } }
+                main.post(tick)
+                val idle = java.util.concurrent.LinkedBlockingQueue<Int>(); for (e in 0 until n) idle.add(e)
+                val done = java.util.concurrent.CountDownLatch(1); var res = false
+                val a = System.nanoTime(); var sent = 0
+                while (sent < N && done.count > 0) {
+                    val e = idle.poll(200, java.util.concurrent.TimeUnit.MILLISECONDS) ?: continue
+                    val isGood = sent == N - 1; sent++
+                    engines[e].decode(if (isGood) good else bad) { r -> if (isGood) { res = r.ok; done.countDown() }; idle.add(e) }
+                }
+                done.await(20, java.util.concurrent.TimeUnit.SECONDS)
+                ttr.add((System.nanoTime() - a) / 1_000_000); ok.add(res); stop.set(true); jank.add(mx)
+                Thread.sleep(500)
+            }
+            ttr.sort()
+            Log.i("TUNE", "RESULT parallel $label engines=$n ok=${ok.count { it }}/6 ttr_median=${ttr[3]} max=${ttr[5]} mainStallMax=${jank.max()}ms cpus=${Runtime.getRuntime().availableProcessors()}")
+        }
+        run(1, "single_a"); run(2, "dual"); run(1, "single_b")
+        sc.close()
+    }
 }
