@@ -54,6 +54,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.aspectRatio
@@ -94,8 +96,8 @@ fun App() {
     LaunchedEffect(Unit) { shown = true }
     val appAlpha by animateFloatAsState(if (shown) 1f else 0f, tween(520, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)), label = "in")
     val appScale by animateFloatAsState(if (shown) 1f else 0.96f, tween(620, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)), label = "sc")
-    val p by animateFloatAsState(if (tab == 1) 1f else 0f, tween(340, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)), label = "page")
-    val pillX by animateDpAsState(if (tab == 0) 0.dp else 120.dp, spring(0.82f, 520f), label = "pill")
+    val p by animateFloatAsState(if (tab == 1) 1f else 0f, tween(300, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)), label = "page")
+    val pillX = 120.dp * p
     Box(Modifier.fillMaxSize().background(Color.Black).graphicsLayer { alpha = appAlpha; scaleX = appScale; scaleY = appScale }) {
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = (1f - p / 0.35f).coerceIn(0f, 1f) }) { ScanScreen() }
         if (p > 0.001f) Box(Modifier.fillMaxSize().graphicsLayer { val a = ((p - 0.3f) / 0.7f).coerceIn(0f, 1f); alpha = a; val s = 0.94f + 0.06f * a; scaleX = s; scaleY = s }.background(Color.Black)) { CreateScreen() }
@@ -477,7 +479,7 @@ fun CreateScreen() {
         Spacer(Modifier.height(4.dp))
         Text("Turn any text or link into a Comb Code.", fontSize = 15.sp, color = Color(0xFF9FA0A8))
         Spacer(Modifier.height(20.dp))
-        Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).testTag("type_picker"), horizontalArrangement = Arrangement.spacedBy(8.dp)) { Payloads.types.forEach { (k, l) -> Seg(l, ctype == k) { ctype = k } } }
+        SlideChips(Payloads.types.map { it.second }, Payloads.types.indexOfFirst { it.first == ctype }, Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).testTag("type_picker")) { ctype = Payloads.types[it].first }
         Spacer(Modifier.height(14.dp))
         if (ctype == "text") {
         TextField(text, { text = it }, Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)), placeholder = { Text("Text or link") }, singleLine = false, maxLines = 3,
@@ -491,19 +493,14 @@ fun CreateScreen() {
                     TextField(fv[k] ?: "", { fv[k] = it }, Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(20.dp)).testTag("f_" + k), singleLine = true, placeholder = { Text(l) }, colors = fc)
                 }
             }
-            if (ctype == "wifi") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { val cur = fv["sec"] ?: "WPA"; Seg("WPA/WPA2", cur == "WPA") { fv["sec"] = "WPA" }; Seg("WEP", cur == "WEP") { fv["sec"] = "WEP" }; Seg("None", cur == "nopass") { fv["sec"] = "nopass" } }
+            if (ctype == "wifi") { val secs = listOf("WPA", "WEP", "nopass"); SlideChips(listOf("WPA/WPA2", "WEP", "None"), secs.indexOf(fv["sec"] ?: "WPA").coerceAtLeast(0)) { fv["sec"] = secs[it] } }
         }
         Spacer(Modifier.height(16.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Seg("Color", color) { color = true }; Seg("Black & white", !color) { color = false }
-            Spacer(Modifier.weight(1f))
-        }
+        SlideChips(listOf("Color", "Black & white"), if (color) 0 else 1) { color = it == 0 }
         Spacer(Modifier.height(10.dp))
         Text("Error correction", color = Color(0xFF9FA0A8), fontSize = 13.sp)
         Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            listOf("10%", "20%", "30%", "40%").forEachIndexed { i, l -> Seg(l, ecc == i) { ecc = i } }
-        }
+        SlideChips(listOf("10%", "20%", "30%", "40%"), ecc) { ecc = it }
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Seg("Lock with password", lockOn) { lockOn = !lockOn }; Seg("Sign", signOn) { signOn = !signOn }
@@ -534,5 +531,29 @@ fun CreateScreen() {
         }
         Spacer(Modifier.height(16.dp))
         Text("Scan it with any Comb Code reader", color = Color(0xFF7C7D85), fontSize = 14.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+    }
+}
+
+@Composable
+fun SlideChips(labels: List<String>, sel: Int, modifier: Modifier = Modifier, onSel: (Int) -> Unit) {
+    val xs = remember(labels.size) { mutableStateListOf<Float>().also { l -> repeat(labels.size) { l.add(0f) } } }
+    val ws = remember(labels.size) { mutableStateListOf<Float>().also { l -> repeat(labels.size) { l.add(0f) } } }
+    val ease = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
+    val si = sel.coerceIn(0, labels.size - 1)
+    val tx by animateFloatAsState(xs[si], tween(300, easing = ease), label = "tx")
+    val tw by animateFloatAsState(ws[si], tween(300, easing = ease), label = "tw")
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    Box(modifier) {
+        if (tw > 0f) Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(tx.toInt(), 0) }.width(with(d) { tw.toDp() }).height(40.dp).clip(RoundedCornerShape(50)).background(Color(0xFF2C2C31)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(50)))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            labels.forEachIndexed { i, l ->
+                val c by animateColorAsState(if (i == si) Color.White else Color(0xFF9FA0A8), tween(300), label = "c")
+                Box(Modifier.height(40.dp).clip(RoundedCornerShape(50)).border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(50))
+                    .onGloballyPositioned { xs[i] = it.positionInParent().x; ws[i] = it.size.width.toFloat() }
+                    .clickable { onSel(i) }.padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+                    Text(l, color = c, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
     }
 }
