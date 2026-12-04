@@ -42,6 +42,16 @@ class ReaderProbe {
             val r = res
             android.util.Log.i("PROBE", "$name#$att len=${p.size} w=$w ecc=$ecc ok=${r?.ok} ms=${r?.ms} ${(r?.json ?: "timeout").take(50)}")
         }
+        for (len in intArrayOf(300, 600, 1000, 1500)) for (ecc in 0..3) {
+            val sb = StringBuilder(); var k = 0; while (sb.length < len) { sb.append("word").append(k++).append(' ') }
+            val b = codeBmp(sb.toString().take(len).toByteArray(), ecc, 0, 900)
+            if (b == null) { android.util.Log.i("PROBE", "long len=$len ecc=$ecc encode failed: ${Native.lastError()}"); continue }
+            val latch = CountDownLatch(1); var res: ReaderEngine.Result? = null
+            engine!!.decode(b) { res = it; latch.countDown() }
+            latch.await(15, TimeUnit.SECONDS)
+            val r = res
+            android.util.Log.i("PROBE", "long len=$len ecc=$ecc ok=${r?.ok} ms=${r?.ms}")
+        }
         sc.close()
     }
 }

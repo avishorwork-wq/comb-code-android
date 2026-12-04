@@ -9,6 +9,7 @@ class PayloadTest {
         chk(name, p != null && p.kind == kind && p.title == title, "got=" + p?.kind + "/" + p?.title + "/" + p?.detail + "/" + p?.action)
     }
     @Test fun payloads() {
+        for (m in 0..1) for (e in 0..3) android.util.Log.i("PAYLOAD", "CAP mode=" + m + " ecc=" + e + " sizes0-5=" + (0..5).map { Native.capacity(it, e, m) })
         // standard strings from other generators
         exp("wifi escaped", "WIFI:T:WPA;S:Cafe\\;Net;P:pa\\:ss;;", "wifi", "Cafe;Net")
         exp("wifi open", "WIFI:T:nopass;S:Guest;;", "wifi", "Guest")

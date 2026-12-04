@@ -399,7 +399,14 @@ fun ScanScreen() {
                         PillButton("Copy", primary = pp.action == null, modifier = Modifier.weight(1f)) { (c.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Comb Code", txt)) }
                     }
                 } else {
-                if (txt != null && txt.startsWith("http", ignoreCase = true)) UrlText(txt) { try { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(txt))) } catch (_: Exception) {} } else Text(txt ?: "", color = Color.White, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, maxLines = 4, letterSpacing = (-0.2).sp)
+                val sc = androidx.compose.foundation.rememberScrollState()
+                val maxTextH = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.45f - 170f).dp
+                Box(Modifier.heightIn(max = maxTextH)) {
+                    Column(Modifier.testTag("result_text").verticalScroll(sc)) {
+                        if (txt != null && txt.startsWith("http", ignoreCase = true)) UrlText(txt) { try { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(txt))) } catch (_: Exception) {} } else Text(txt ?: "", color = Color.White, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, maxLines = Int.MAX_VALUE, letterSpacing = (-0.2).sp)
+                    }
+                    if (sc.canScrollForward) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(32.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Card))))
+                }
                 Spacer(Modifier.height(18.dp))
                 val isUrl = txt?.startsWith("http") == true
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -536,7 +543,7 @@ fun CreateScreen() {
         SlideChips(Payloads.types.map { it.second }, Payloads.types.indexOfFirst { it.first == ctype }, Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).testTag("type_picker")) { ctype = Payloads.types[it].first }
         Spacer(Modifier.height(14.dp))
         if (ctype == "text") {
-        TextField(text, { text = it }, Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)), placeholder = { Text("Text or link") }, singleLine = false, maxLines = 3,
+        TextField(text, { text = it }, Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).testTag("create_text"), placeholder = { Text("Text or link") }, singleLine = false, maxLines = 3,
             textStyle = androidx.compose.ui.text.TextStyle(fontSize = 17.sp, color = Color.White),
             colors = TextFieldDefaults.colors(focusedContainerColor = Color(0xFF151517), unfocusedContainerColor = Color(0xFF151517), focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = Accent, focusedTextColor = Color.White, unfocusedTextColor = Color.White))
         }
@@ -549,6 +556,10 @@ fun CreateScreen() {
             }
             if (ctype == "wifi") { val secs = listOf("WPA", "WEP", "nopass"); SlideChips(listOf("WPA/WPA2", "WEP", "None"), secs.indexOf(fv["sec"] ?: "WPA").coerceAtLeast(0)) { fv["sec"] = secs[it] } }
         }
+        val cap = remember(ecc, color) { try { Native.capacity(5, ecc, if (color) 0 else 1) } catch (e: Throwable) { 0 } }
+        val nbytes = effText.toByteArray(Charsets.UTF_8).size
+        val over = cap > 0 && nbytes > cap
+        Text(effText.length.toString() + " characters, " + nbytes + " of " + cap + " bytes" + (if (over) ". Too long for one code. Shorten it or lower error correction." else ""), color = if (over) Bad else Color(0xFF7C7D85), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp, start = 4.dp).testTag("create_count"))
         Spacer(Modifier.height(16.dp))
         SlideChips(listOf("Color", "Black & white"), if (color) 0 else 1) { color = it == 0 }
         Spacer(Modifier.height(10.dp))
@@ -620,6 +631,6 @@ fun UrlText(url: String, onOpen: () -> Unit) {
         withStyle(androidx.compose.ui.text.SpanStyle(color = Color(0xFF8AB4F8), fontWeight = FontWeight.SemiBold, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)) { append(host) }
         if (rest.isNotEmpty()) withStyle(androidx.compose.ui.text.SpanStyle(color = Color(0xFF8C93A6))) { append(rest) }
     }
-    Text(t, fontSize = 22.sp, lineHeight = 29.sp, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+    Text(t, fontSize = 22.sp, lineHeight = 29.sp, maxLines = 40, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onOpen).testTag("url_text"))
 }
