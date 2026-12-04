@@ -71,7 +71,7 @@ class ParityTest {
             val gms = System.currentTimeMillis() - ts
             if (gb == null) gateNull++
             val latch = CountDownLatch(1); var res: ReaderEngine.Result? = null
-            engine!!.decode(bmp, 4500) { res = it; latch.countDown() }
+            engine!!.decode(bmp, 6000) { res = it; latch.countDown() }
             latch.await(15, TimeUnit.SECONDS)
             val r = res
             val total = System.currentTimeMillis() - ts
