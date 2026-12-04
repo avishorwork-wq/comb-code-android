@@ -197,6 +197,7 @@ fun ScanScreen() {
     val engineRef = remember { arrayOfNulls<ReaderEngine>(1) }
     val camRef = remember { arrayOfNulls<androidx.camera.core.Camera>(1) }
     var torch by remember { mutableStateOf(false) }
+    val haptic0 = androidx.compose.ui.platform.LocalHapticFeedback.current
     val busy = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     var feedBmp by remember { mutableStateOf<Bitmap?>(null) }
     var feedCode by remember { mutableStateOf<Bitmap?>(null) }
@@ -285,10 +286,20 @@ fun ScanScreen() {
         LaunchedEffect(result) { if (result != null) { edge.snapTo(0.55f); edge.animateTo(0f, tween(650)) } }
         if (edge.value > 0.01f) Box(Modifier.fillMaxSize().border(10.dp, Good.copy(alpha = edge.value), RoundedCornerShape(36.dp)))
         if (demoFeed != null || camRef[0]?.cameraInfo?.hasFlashUnit() != false) Box(
-            Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp).clip(RoundedCornerShape(50))
-                .background(if (torch) Color.White else Color(0x66000000)).border(1.dp, Color(0x26FFFFFF), RoundedCornerShape(50))
-                .clickable { torch = !torch; camRef[0]?.cameraControl?.enableTorch(torch) }.padding(horizontal = 18.dp, vertical = 11.dp)
-        ) { Text("Light", color = if (torch) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+            Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp).testTag("torch").size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                .background(if (torch) Color.White else Color(0x66000000)).border(1.dp, Color(0x26FFFFFF), androidx.compose.foundation.shape.CircleShape)
+                .clickable { torch = !torch; haptic0.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); camRef[0]?.cameraControl?.enableTorch(torch) },
+            contentAlignment = Alignment.Center
+        ) {
+            val ic = if (torch) Color.Black else Color.White
+            Canvas(Modifier.size(22.dp)) {
+                val w = size.width; val h = size.height
+                val p = androidx.compose.ui.graphics.Path().apply { moveTo(w * .22f, 0f); lineTo(w * .78f, 0f); lineTo(w * .78f, h * .2f); lineTo(w * .64f, h * .34f); lineTo(w * .36f, h * .34f); lineTo(w * .22f, h * .2f); close() }
+                drawPath(p, ic)
+                drawRoundRect(ic, Offset(w * .36f, h * .42f), androidx.compose.ui.geometry.Size(w * .28f, h * .58f), androidx.compose.ui.geometry.CornerRadius(w * .1f))
+                drawCircle(if (torch) Color.White else Color(0xFF222226), w * .06f, Offset(w * .5f, h * .62f))
+            }
+        }
         val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
         val ctxS = LocalContext.current
         val issuers = remember { SecureReader.issuers(ctxS) + (if (demoKind != null) listOf(Issuers.Issuer("Demo Signer", Secure.fingerprint(DemoKey.pub))) else emptyList()) }
