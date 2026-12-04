@@ -200,6 +200,10 @@ fun ScanScreen() {
     LaunchedEffect(boxAt) { kotlinx.coroutines.delay(700); if (System.currentTimeMillis() - boxAt >= 650) box = null }
     val engineRef = remember { arrayOfNulls<ReaderEngine>(1) }
     val camRef = remember { arrayOfNulls<androidx.camera.core.Camera>(1) }
+    val tunerRef = remember { arrayOfNulls<CamTuner>(1) }
+    var tapPt by remember { mutableStateOf<Offset?>(null) }
+    val tapAnim = remember { Animatable(0f) }
+    LaunchedEffect(tapPt) { if (tapPt != null) { tapAnim.snapTo(0f); tapAnim.animateTo(1f, tween(450, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))); delay(500); tapPt = null } }
     var torch by remember { mutableStateOf(false) }
     val haptic0 = androidx.compose.ui.platform.LocalHapticFeedback.current
     val busy = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
@@ -259,6 +263,7 @@ fun ScanScreen() {
                     val rot = img.imageInfo.rotationDegrees
                     var bmp = img.toBitmap(); img.close()
                     if (rot != 0) { val m = android.graphics.Matrix().apply { postRotate(rot.toFloat()) }; bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, false) }
+                    tunerRef[0]?.onFrame(bmp, box, result != null)
                     engine.decode(bmp) { r ->
                         engine.locate(bmp)
                         busy.set(false)
@@ -268,12 +273,21 @@ fun ScanScreen() {
                 p.unbindAll()
                 val cam = p.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, prev, ana)
                 camRef[0] = cam
+                tunerRef[0] = CamTuner(cam, pv)
+                val sd = android.view.ScaleGestureDetector(c, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                    override fun onScale(d: android.view.ScaleGestureDetector): Boolean {
+                        val z = cam.cameraInfo.zoomState.value ?: return true
+                        cam.cameraControl.setZoomRatio((z.zoomRatio * d.scaleFactor).coerceIn(z.minZoomRatio, z.maxZoomRatio)); return true
+                    }
+                })
+                var pinched = false
                 pv.setOnTouchListener { v, ev ->
-                    if (ev.action == android.view.MotionEvent.ACTION_UP) {
-                        val pt = pv.meteringPointFactory.createPoint(ev.x, ev.y)
-                        cam.cameraControl.startFocusAndMetering(androidx.camera.core.FocusMeteringAction.Builder(pt,
-                            androidx.camera.core.FocusMeteringAction.FLAG_AF or androidx.camera.core.FocusMeteringAction.FLAG_AE or androidx.camera.core.FocusMeteringAction.FLAG_AWB)
-                            .setAutoCancelDuration(3, java.util.concurrent.TimeUnit.SECONDS).build())
+                    sd.onTouchEvent(ev)
+                    if (ev.pointerCount > 1 || sd.isInProgress) pinched = true
+                    if (ev.action == android.view.MotionEvent.ACTION_DOWN) pinched = false
+                    if (ev.action == android.view.MotionEvent.ACTION_UP && !pinched) {
+                        tapPt = Offset(ev.x, ev.y)
+                        tunerRef[0]?.focusAt(ev.x, ev.y)
                         v.performClick()
                     }
                     true
@@ -285,6 +299,7 @@ fun ScanScreen() {
         Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(180.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent))))
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(340.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))))
         Reticle(locked = result != null, box = box)
+        tapPt?.let { tp -> Canvas(Modifier.fillMaxSize()) { val r = 44.dp.toPx() * (1.35f - 0.35f * tapAnim.value); drawCircle(Color.White.copy(alpha = (1f - tapAnim.value * 0.4f) * (if (tapAnim.value > 0.98f) 0.5f else 1f)), r, tp, style = androidx.compose.ui.graphics.drawscope.Stroke(2.5.dp.toPx())) } }
         val pulse by animateFloatAsState(if (result != null) 0f else 0f, label = "x")
         val edge = remember { Animatable(0f) }
         LaunchedEffect(result) { if (result != null) { edge.snapTo(0.55f); edge.animateTo(0f, tween(650)) } }
