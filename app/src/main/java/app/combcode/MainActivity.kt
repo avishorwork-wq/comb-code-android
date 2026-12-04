@@ -103,7 +103,8 @@ fun ScanScreen() {
     }
     val owner = LocalLifecycleOwner.current
     var status by remember { mutableStateOf("Point at a Comb Code") }
-    var result by remember { mutableStateOf<String?>(if (ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) (ctx as? android.app.Activity)?.intent?.getStringExtra("demo_result") else null) }
+    var result by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { if (ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) { val e = (ctx as? android.app.Activity)?.intent?.getStringExtra("demo_result"); if (e != null) { kotlinx.coroutines.delay(2500); result = e } } }
     val engineRef = remember { arrayOfNulls<ReaderEngine>(1) }
     val camRef = remember { arrayOfNulls<androidx.camera.core.Camera>(1) }
     var torch by remember { mutableStateOf(false) }
@@ -186,7 +187,7 @@ fun ScanScreen() {
                         c.startActivity(android.content.Intent.createChooser(i, null))
                     }
                     if (txt?.startsWith("http") == true) PillButton("Open") { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(txt))) }
-                    PillButton("Scan again") { result = null; status = "Point at a Comb Code" }
+                    PillButton("Rescan") { result = null; status = "Point at a Comb Code" }
                 }
             }
         }
@@ -197,8 +198,8 @@ fun ScanScreen() {
 
 @Composable
 fun PillButton(label: String, onClick: () -> Unit) {
-    Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF2E2E32)).clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 13.dp)) {
-        Text(label, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+    Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF2E2E32)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 13.dp)) {
+        Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 }
 

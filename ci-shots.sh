@@ -20,8 +20,8 @@ adb shell screenrecord --size 540x1200 --bit-rate 4000000 --time-limit 40 /sdcar
 RP=$!; sleep 2
 XS=$(( ${W%x*} * 38 / 100 ))
 adb shell input tap $X $Y; sleep 2; adb shell input tap $XS $Y; sleep 2; adb shell input tap $X $Y; sleep 2; adb shell input tap $XS $Y; sleep 2
-adb shell am start -n $PKG/app.combcode.MainActivity --es demo_result "https://getcombcode.github.io/"; sleep 5
-adb shell am start -n $PKG/app.combcode.MainActivity; sleep 1
+adb shell am force-stop $PKG; adb shell am start -n $PKG/app.combcode.MainActivity --es demo_result "https://getcombcode.github.io/"; sleep 7
+adb shell input tap $(( ${W%x*} * 80 / 100 )) $(( ${W#*x} * 76 / 100 )); sleep 2
 adb shell pkill -2 screenrecord; sleep 3; adb pull /sdcard/ui.mp4 out/ui.mp4
 adb shell am force-stop $PKG; adb shell am start -n $PKG/app.combcode.MainActivity --es demo_result "https://getcombcode.github.io/"; sleep 8; adb exec-out screencap -p > out/result2.png
 adb shell input tap $X $Y; sleep 3; adb exec-out screencap -p > out/create2.png
