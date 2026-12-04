@@ -201,6 +201,8 @@ fun ScanScreen() {
     val engineRef = remember { arrayOfNulls<ReaderEngine>(1) }
     val camRef = remember { arrayOfNulls<androidx.camera.core.Camera>(1) }
     val tunerRef = remember { arrayOfNulls<CamTuner>(1) }
+    var quad by remember { mutableStateOf<FloatArray?>(null) }
+    LaunchedEffect(result != null) { if (result == null) quad = null }
     var tapPt by remember { mutableStateOf<Offset?>(null) }
     val tapAnim = remember { Animatable(0f) }
     LaunchedEffect(tapPt) { if (tapPt != null) { tapAnim.snapTo(0f); tapAnim.animateTo(1f, tween(450, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))); delay(500); tapPt = null } }
@@ -227,7 +229,7 @@ fun ScanScreen() {
                 val loop = object : Runnable { override fun run() {
                     val bm = if (showCode) feedCode else null
                     if (bm != null && result == null && engine.ready && busy.compareAndSet(false, true)) {
-                        engine.decode(bm) { r -> android.util.Log.i("DEMO", "decode ok=${r.ok} ms=${r.ms} json=${r.json.take(60)}"); engine.locate(bm); busy.set(false); if (r.ok) { result = r.json; status = "Read in ${r.ms} ms" } }
+                        engine.decode(bm) { r -> android.util.Log.i("DEMO", "decode ok=${r.ok} ms=${r.ms} json=${r.json.take(60)}"); if (!r.ok) engine.locate(bm); busy.set(false); if (r.ok) { quad = quadOf(r.json, bm.width, bm.height); android.util.Log.i("DEMO", "quad=${quad?.toList()}"); result = r.json; status = "Read in ${r.ms} ms" } }
                     }
                     h.postDelayed(this, 120) } }
                 h.postDelayed(loop, 300)
@@ -265,9 +267,9 @@ fun ScanScreen() {
                     if (rot != 0) { val m = android.graphics.Matrix().apply { postRotate(rot.toFloat()) }; bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, false) }
                     tunerRef[0]?.onFrame(bmp, box, result != null)
                     engine.decode(bmp) { r ->
-                        engine.locate(bmp)
+                        if (!r.ok) engine.locate(bmp)
                         busy.set(false)
-                        if (r.ok) { result = r.json; status = "Read in ${r.ms} ms" } else status = "Searching... (${r.json.take(40)})"
+                        if (r.ok) { quad = quadOf(r.json, bmp.width, bmp.height); result = r.json; status = "Read in ${r.ms} ms" } else status = "Searching... (${r.json.take(40)})"
                     }
                 }
                 p.unbindAll()
@@ -298,7 +300,7 @@ fun ScanScreen() {
         // contrast scrims
         Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(180.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent))))
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(340.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))))
-        Reticle(locked = result != null, box = box)
+        Reticle(locked = result != null, box = box, quad = quad)
         tapPt?.let { tp -> Canvas(Modifier.fillMaxSize()) { val r = 44.dp.toPx() * (1.35f - 0.35f * tapAnim.value); drawCircle(Color.White.copy(alpha = (1f - tapAnim.value * 0.4f) * (if (tapAnim.value > 0.98f) 0.5f else 1f)), r, tp, style = androidx.compose.ui.graphics.drawscope.Stroke(2.5.dp.toPx())) } }
         val pulse by animateFloatAsState(if (result != null) 0f else 0f, label = "x")
         val edge = remember { Animatable(0f) }
@@ -401,52 +403,68 @@ fun ScanScreen() {
     }
 }
 
+fun quadOf(json: String, fw: Int, fh: Int): FloatArray? = try {
+    val q = org.json.JSONObject(json).optJSONArray("quad")
+    if (q == null || q.length() != 4) null else FloatArray(10).also {
+        for (i in 0..3) { val p = q.getJSONArray(i); it[2 * i] = p.getDouble(0).toFloat(); it[2 * i + 1] = p.getDouble(1).toFloat() }
+        it[8] = fw.toFloat(); it[9] = fh.toFloat()
+    }
+} catch (e: Exception) { null }
+
 @Composable
-fun Reticle(locked: Boolean, box: FloatArray?) {
+fun Reticle(locked: Boolean, box: FloatArray?, quad: FloatArray?) {
     val inf = rememberInfiniteTransition(label = "r")
     val ph by inf.animateFloat(0f, (2 * Math.PI).toFloat(), infiniteRepeatable(tween(9000, easing = LinearEasing)), label = "ph")
     var vw by remember { mutableStateOf(0f) }; var vh by remember { mutableStateOf(0f) }
-    val tracked = box != null
-    var tl = 0f; var tt = 0f; var tr = 0f; var tb = 0f
+    val tracked = box != null || quad != null
+    val t = FloatArray(8)
     if (vw > 0f) {
-        if (box != null) {
-            val fw = box[4]; val fh = box[5]; val sc = maxOf(vw / fw, vh / fh)
+        if (quad != null) {
+            val fw = quad[8]; val fh = quad[9]; val sc = maxOf(vw / fw, vh / fh)
             val ox = (vw - fw * sc) / 2; val oy = (vh - fh * sc) / 2
-            val cx = (box[0] + box[2] / 2) * sc + ox; val cy = (box[1] + box[3] / 2) * sc + oy
-            val half = maxOf(box[2], box[3]) * sc * 0.667f / 2 * 1.1f
-            val m = 40f; val hf = minOf(half, minOf(vw, vh) / 2 - m)
-            val ccx = cx.coerceIn(m + hf, vw - m - hf); val ccy = cy.coerceIn(m + hf, vh - m - hf)
-            val k = if (locked) 0.94f else 1f
-            tl = ccx - hf * k; tr = ccx + hf * k; tt = ccy - hf * k; tb = ccy + hf * k
+            for (i in 0..3) { t[2 * i] = quad[2 * i] * sc + ox; t[2 * i + 1] = quad[2 * i + 1] * sc + oy }
         } else {
-            // idle: fixed centered square (corners shimmer in the draw step)
-            val side = minOf(vw, vh) * 0.62f
-            val cx = vw / 2; val cy = vh * 0.46f
-            tl = cx - side / 2; tr = cx + side / 2; tt = cy - side / 2; tb = cy + side / 2
+            var tl: Float; var tt: Float; var tr: Float; var tb: Float
+            if (box != null) {
+                val fw = box[4]; val fh = box[5]; val sc = maxOf(vw / fw, vh / fh)
+                val ox = (vw - fw * sc) / 2; val oy = (vh - fh * sc) / 2
+                val cx = (box[0] + box[2] / 2) * sc + ox; val cy = (box[1] + box[3] / 2) * sc + oy
+                val half = maxOf(box[2], box[3]) * sc * 0.667f / 2 * 1.1f
+                val m = 40f; val hf = minOf(half, minOf(vw, vh) / 2 - m)
+                val ccx = cx.coerceIn(m + hf, vw - m - hf); val ccy = cy.coerceIn(m + hf, vh - m - hf)
+                tl = ccx - hf; tr = ccx + hf; tt = ccy - hf; tb = ccy + hf
+            } else {
+                val side = minOf(vw, vh) * 0.62f
+                val cx = vw / 2; val cy = vh * 0.46f
+                tl = cx - side / 2; tr = cx + side / 2; tt = cy - side / 2; tb = cy + side / 2
+            }
+            t[0] = tl; t[1] = tt; t[2] = tr; t[3] = tt; t[4] = tr; t[5] = tb; t[6] = tl; t[7] = tb
         }
     }
     val spec: FiniteAnimationSpec<Float> = if (tracked) spring(0.55f, 650f) else spring(0.9f, 220f)
     val jit by animateFloatAsState(if (tracked) 0f else 1f, tween(250), label = "jit")
-    val l by animateFloatAsState(tl, spec, label = "l")
-    val tp by animateFloatAsState(tt, spec, label = "t")
-    val rt by animateFloatAsState(tr, spec, label = "rr")
-    val bt by animateFloatAsState(tb, spec, label = "b")
+    val a = List(8) { animateFloatAsState(t[it], spec, label = "p$it").value }
     val col by animateColorAsState(if (locked) Accent else Color.White.copy(alpha = if (tracked) 1f else 0.78f), tween(180), label = "c")
     Canvas(Modifier.fillMaxSize().onSizeChanged { vw = it.width.toFloat(); vh = it.height.toFloat() }) {
-        val side = minOf(rt - l, bt - tp)
-        val len = side * 0.2f
+        if (vw <= 0f) return@Canvas
         val amp = 3.5.dp.toPx() * jit
         fun jx(i: Int) = amp * Math.sin(ph * (7.0 + 2.3 * i) + i * 1.7).toFloat()
         fun jy(i: Int) = amp * Math.cos(ph * (8.0 + 1.9 * i) + i * 2.9).toFloat()
+        val px = FloatArray(4) { a[2 * it] + jx(it) }
+        val py = FloatArray(4) { a[2 * it + 1] + jy(it) }
         fun corners(c: Color, w: Float) {
             val st = androidx.compose.ui.graphics.drawscope.Stroke(width = w, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
-            fun corner(x: Float, y: Float, dx: Float, dy: Float) {
-                val p = androidx.compose.ui.graphics.Path().apply { moveTo(x, y + dy * len); lineTo(x, y); lineTo(x + dx * len, y) }
+            for (i in 0..3) {
+                val n = (i + 1) % 4; val pv = (i + 3) % 4
+                val d1x = px[n] - px[i]; val d1y = py[n] - py[i]; val d2x = px[pv] - px[i]; val d2y = py[pv] - py[i]
+                val l1 = Math.hypot(d1x.toDouble(), d1y.toDouble()).toFloat(); val l2 = Math.hypot(d2x.toDouble(), d2y.toDouble()).toFloat()
+                if (l1 < 1f || l2 < 1f) continue
+                val k1 = l1 * 0.2f / l1; val k2 = l2 * 0.2f / l2
+                val p = androidx.compose.ui.graphics.Path().apply { moveTo(px[i] + d2x * k2, py[i] + d2y * k2); lineTo(px[i], py[i]); lineTo(px[i] + d1x * k1, py[i] + d1y * k1) }
                 drawPath(p, c, style = st)
             }
-            corner(l + jx(0), tp + jy(0), 1f, 1f); corner(rt + jx(1), tp + jy(1), -1f, 1f); corner(l + jx(2), bt + jy(2), 1f, -1f); corner(rt + jx(3), bt + jy(3), -1f, -1f)
         }
-        if (rt > l) { corners(col.copy(alpha = 0.22f), 11.dp.toPx()); corners(col, 4.5.dp.toPx()) }
+        corners(col.copy(alpha = 0.22f), 11.dp.toPx()); corners(col, 4.5.dp.toPx())
     }
 }
 
