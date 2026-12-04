@@ -48,22 +48,17 @@ object TuneConfig {
 @androidx.annotation.OptIn(ExperimentalCamera2Interop::class)
 class CamTuner(private val cam: Camera, private val pv: PreviewView) {
     private val evRange = cam.cameraInfo.exposureState.exposureCompensationRange
-    private val sp = pv.context.getSharedPreferences("tune", 0)
     private var base = 0
-    private var fpKey = "ev"
-    private var startBase = 0; private var tNoRead = 0L; private var tDark = 0L
+    private var tDark = 0L
     /** true when the scene stays dark and the torch is off: the UI pulses the torch button (no pop-up). */
     val lowLight = androidx.compose.runtime.mutableStateOf(false)
-    private var okEv = 0f; private var okN = 0; private var blurEma = -1f; private var wasRead = false
+    private var blurEma = -1f; private var wasRead = false
     private var off = 0
     private var applied = 0
     private var tEv = 0L; private var tFocus = 0L; private var tZoom = 0L; private var tSeen = System.currentTimeMillis(); private var tCycle = 0L
 
     init {
-        val fp = "${android.os.Build.MODEL}|${evRange.lower}|${evRange.upper}|${cam.cameraInfo.zoomState.value?.maxZoomRatio}"   // device/camera fingerprint, no personal data
-        fpKey = "ev_" + fp.hashCode()
-        base = sp.getInt(fpKey, 0).coerceIn(evRange.lower, evRange.upper)   // a different phone/camera has another key, so it starts clean
-        startBase = base
+        base = 0   // every scan starts fresh; exposure adapts live from frames, nothing scene-dependent is remembered
         try {
             val ci = Camera2CameraInfo.from(cam.cameraInfo)
             val b = CaptureRequestOptions.Builder()
@@ -109,11 +104,7 @@ class CamTuner(private val cam: Camera, private val pv: PreviewView) {
         val contrast = (mxl - mn).coerceAtLeast(1)
         val blur = if (gn > 0) (gs.toFloat() / gn) * 100f / contrast else 0f
         blurEma = if (blurEma < 0) blur else blurEma * 0.7f + blur * 0.3f
-        // learn which exposure offset gets this device reading, keep it for the next launch
-        if (read && !wasRead) { okEv += base; okN++; if (okN >= 3) { sp.edit().putInt(fpKey, Math.round(okEv / okN).coerceIn(evRange.lower, evRange.upper)).apply(); okEv = 0f; okN = 0 } }
         wasRead = read
-        // safety: a learned offset must never hurt. If a tracked code stays unread for 8 s on the learned start value, drop it and restart from 0.
-        if (box != null && !read) { if (tNoRead == 0L) tNoRead = now else if (now - tNoRead > 8000 && startBase != 0 && base == startBase) { sp.edit().remove(fpKey).apply(); base = 0; startBase = 0; Log.i("CAM", "learned EV dropped") } } else tNoRead = 0L
         // torch suggestion: dark for 2.5 s, no read, torch off
         if (mean < TuneConfig.get("meanDark") && !read && cam.cameraInfo.torchState.value == androidx.camera.core.TorchState.OFF) { if (tDark == 0L) tDark = now; lowLight.value = now - tDark > 2500 } else { tDark = 0L; lowLight.value = false }
         if (box != null) tSeen = now
