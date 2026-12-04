@@ -29,6 +29,7 @@ class ReaderEngine(private val ctx: Context, parent: ViewGroup) {
     private val ids = AtomicInteger()
     private val pending = HashMap<Int, (Result) -> Unit>()
     private val started = HashMap<Int, Long>()
+    private val gates = HashMap<Int, (FloatArray?) -> Unit>()
     @Volatile var ready = false
     @Volatile var onBox: ((FloatArray?) -> Unit)? = null
 
@@ -69,6 +70,11 @@ class ReaderEngine(private val ctx: Context, parent: ViewGroup) {
             val b = if (bw > 0 && bh > 0) floatArrayOf(sx.toFloat(), sy.toFloat(), bw.toFloat(), bh.toFloat(), fw.toFloat(), fh.toFloat()) else null
             main.post { onBox?.invoke(b) }
         }
+        @JavascriptInterface fun gate(id: Int, fw: Int, fh: Int, sx: Int, sy: Int, bw: Int, bh: Int, ms: Int) {
+            val b = if (bw > 0 && bh > 0) floatArrayOf(sx.toFloat(), sy.toFloat(), bw.toFloat(), bh.toFloat(), fw.toFloat(), fh.toFloat()) else null
+            val cb = synchronized(gates) { gates.remove(id) }
+            main.post { onBox?.invoke(b); cb?.invoke(b) }
+        }
         @JavascriptInterface fun done(id: Int, json: String, ok: Boolean) {
             val t0 = started.remove(id) ?: 0L
             val cb = synchronized(pending) { pending.remove(id) }
@@ -92,6 +98,22 @@ class ReaderEngine(private val ctx: Context, parent: ViewGroup) {
           const res=await AsyncPrismReader.read(img);
           Android.done($id,JSON.stringify(res,(k,v)=>(v instanceof Uint8Array||v instanceof Uint8ClampedArray)?Array.from(v):v),true);
         }catch(e){Android.done($id,String(e&&e.message||e),false)}})()"""
+        main.post { web.evaluateJavascript(js, null) }
+    }
+
+    /** Cheap gate before decode: the locator finds the code area (about 20 ms) or says there is none. */
+    fun locateGate(bmp: Bitmap, cb: (FloatArray?) -> Unit) {
+        val buf = ByteBuffer.allocate(bmp.byteCount)
+        bmp.copyPixelsToBuffer(buf)
+        val w = bmp.width; val h = bmp.height
+        val id = ids.incrementAndGet()
+        synchronized(gates) { gates[id] = cb }
+        frame = buf.array()
+        val js = """(async()=>{try{
+          const t=performance.now();const r=await fetch('/assets/frame.bin?i=$id');const b=new Uint8ClampedArray(await r.arrayBuffer());
+          const bb=PrismRoi.bbox(new ImageData(b,$w,$h));const ms=Math.round(performance.now()-t);
+          if(bb)Android.gate($id,$w,$h,bb.sx,bb.sy,bb.w,bb.h,ms);else Android.gate($id,$w,$h,0,0,0,0,ms)
+        }catch(e){Android.gate($id,$w,$h,0,0,0,0,0)}})()"""
         main.post { web.evaluateJavascript(js, null) }
     }
 

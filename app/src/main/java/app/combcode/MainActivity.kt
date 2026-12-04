@@ -228,6 +228,7 @@ fun ScanScreen() {
     var torch by remember { mutableStateOf(false) }
     val haptic0 = androidx.compose.ui.platform.LocalHapticFeedback.current
     val busy = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    var lastBlind = 0L
     var failN by remember { mutableIntStateOf(0) }   // consecutive failed reads; camera adaptation only runs while this is > 0
     val tuneBusy = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     val tuneExec = remember { java.util.concurrent.Executors.newSingleThreadExecutor() }
@@ -295,10 +296,16 @@ fun ScanScreen() {
                     var bmp = img.toBitmap(); img.close()
                     if (rot != 0) { val m = android.graphics.Matrix().apply { postRotate(rot.toFloat()) }; bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, false) }
                     val tuner = tunerRef[0]; val bx = box
-                    engine.decode(bmp) { r ->
-                        if (!r.ok) { engine.locate(bmp); failN++ } else failN = 0
-                        busy.set(false)
-                        if (r.ok) { quad = quadOf(r.json, bmp.width, bmp.height); quad?.let { tracker.start(it) }; result = r.json; status = "Read in ${r.ms} ms" } else status = "Searching... (${r.json.take(40)})"
+                    // gate: locator first (about 20 ms). No code area -> rejected right away. A code the locator cannot box (very large) still gets a decode, at most once per 1.5 s.
+                    engine.locateGate(bmp) { gb ->
+                        val now = System.currentTimeMillis()
+                        if (gb == null && now - lastBlind < 1500) { busy.set(false); failN++; status = "Searching..."; return@locateGate }
+                        if (gb == null) lastBlind = now
+                        engine.decode(bmp) { r ->
+                            if (!r.ok) failN++ else failN = 0
+                            busy.set(false)
+                            if (r.ok) { quad = quadOf(r.json, bmp.width, bmp.height); quad?.let { tracker.start(it) }; result = r.json; status = "Read in ${r.ms} ms" } else status = "Searching... (${r.json.take(40)})"
+                        }
                     }
                     // adaptation: after the decode was dispatched, on its own thread, latest-only, and only while reads are failing
                     if (failN > 0 && tuner != null && tuneBusy.compareAndSet(false, true)) tuneExec.execute { try { tuner.onFrame(bmp, bx, false) } finally { tuneBusy.set(false) } }

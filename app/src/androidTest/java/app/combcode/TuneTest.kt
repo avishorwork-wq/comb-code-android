@@ -114,7 +114,19 @@ class TuneTest {
             repeat(3) { val l = java.util.concurrent.CountDownLatch(1); var r: ReaderEngine.Result? = null; val b = mk(k)
                 engine!!.decode(b) { r = it; l.countDown() }; l.await(20, java.util.concurrent.TimeUnit.SECONDS); ms.add(r?.ms ?: -1) }
             Log.i("TUNE", "RESULT failcost $k ms=$ms")
+            val gm = ArrayList<Long>(); var boxed = 0
+            repeat(5) { val l = java.util.concurrent.CountDownLatch(1); var bb: FloatArray? = null; val b = mk(k); val a = System.nanoTime()
+                engine!!.locateGate(b) { bb = it; l.countDown() }; l.await(20, java.util.concurrent.TimeUnit.SECONDS); gm.add((System.nanoTime() - a) / 1_000_000); if (bb != null) boxed++ }
+            Log.i("TUNE", "RESULT gate $k roundtrip_ms=$gm boxed=$boxed/5")
         }
+        // good frame: gate + decode vs decode alone
+        val good = frame()
+        fun gd(): Long { val l = java.util.concurrent.CountDownLatch(1); var ok = false; val a = System.nanoTime()
+            engine!!.locateGate(good) { engine!!.decode(good) { r -> ok = r.ok; l.countDown() } }; l.await(20, java.util.concurrent.TimeUnit.SECONDS); return if (ok) (System.nanoTime() - a) / 1_000_000 else -1 }
+        fun d0(): Long { val l = java.util.concurrent.CountDownLatch(1); var ok = false; val a = System.nanoTime()
+            engine!!.decode(good) { r -> ok = r.ok; l.countDown() }; l.await(20, java.util.concurrent.TimeUnit.SECONDS); return if (ok) (System.nanoTime() - a) / 1_000_000 else -1 }
+        val g = (1..15).map { gd() }.sorted(); val d = (1..15).map { d0() }.sorted()
+        Log.i("TUNE", "RESULT good gate+decode median=${g[7]} p95=${g[13]} fails=${g.count { it < 0 }} | decode only median=${d[7]} p95=${d[13]} fails=${d.count { it < 0 }}")
         sc.close()
     }
 }
