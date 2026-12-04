@@ -15,6 +15,12 @@ if [ -f longread.flag ]; then
   gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace -Pandroid.testInstrumentationRunnerArguments.class=app.combcode.LongRead > out/lr_gradle.log 2>&1
   adb logcat -d -s LREAD:I AndroidRuntime:E > out/lread.log; exit 0
 fi
+if [ -f longonly.flag ]; then
+  export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"; echo "sdk.dir=$ANDROID_HOME" > local.properties
+  gradle :app:installDebug --no-daemon; mkdir -p out; adb shell wm size 1080x2400; adb shell wm density 420; set +e
+  gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true -Pandroid.testInstrumentationRunnerArguments.class=app.combcode.LongTest > out/long_gradle.log 2>&1
+  adb logcat -d -s LONG:I AndroidRuntime:E > out/long.log; adb exec-out run-as app.combcode.scanner tar c files/long > out/long.tar; exit 0
+fi
 if [ -f shots.flag ]; then bash ci-shots.sh; exit 0; fi
 export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
 PKG=app.combcode.scanner
