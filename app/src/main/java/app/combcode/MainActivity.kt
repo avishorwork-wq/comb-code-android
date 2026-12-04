@@ -51,6 +51,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.border
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.aspectRatio
 
 class MainActivity : ComponentActivity() {
@@ -389,8 +390,21 @@ fun CreateScreen() {
     var color by remember { mutableStateOf(true) }
     var bmp by remember { mutableStateOf<Bitmap?>(null) }
     var err by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(text, ecc, color) {
-        val r = Native.encode(text.toByteArray(Charsets.UTF_8), -1, ecc, if (color) 0 else 1, 12)
+    var lockOn by remember { mutableStateOf(false) }
+    var signOn by remember { mutableStateOf(false) }
+    var pwd by remember { mutableStateOf("") }
+    var sealing by remember { mutableStateOf(false) }
+    val cx = LocalContext.current
+    val keys = remember(signOn) { if (signOn) SigningKey.get(cx) else null }
+    LaunchedEffect(text, ecc, color, lockOn, signOn, pwd) {
+        val raw = text.toByteArray(Charsets.UTF_8)
+        val wantLock = lockOn && pwd.isNotEmpty()
+        val payload = if (wantLock || (signOn && keys != null)) {
+            sealing = true; delay(if (wantLock) 500 else 0)
+            val sealed = withContext(kotlinx.coroutines.Dispatchers.Default) { Secure.seal(raw, if (wantLock) pwd else "", "argon2id", keys?.first, keys?.second) }
+            sealing = false; sealed
+        } else raw
+        val r = Native.encode(payload, -1, ecc, if (color) 0 else 1, 12)
         if (r == null) { bmp = null; err = Native.lastError() } else {
             err = null
             val w = r[0]; val h = r[1]
@@ -416,6 +430,21 @@ fun CreateScreen() {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf("10%", "20%", "30%", "40%").forEachIndexed { i, l -> Seg(l, ecc == i) { ecc = i } }
         }
+        Spacer(Modifier.height(14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Seg("Lock with password", lockOn) { lockOn = !lockOn }; Seg("Sign", signOn) { signOn = !signOn }
+        }
+        androidx.compose.animation.AnimatedVisibility(lockOn) {
+            Column {
+                Spacer(Modifier.height(10.dp))
+                TextField(pwd, { pwd = it }, Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).testTag("create_pw"), singleLine = true, placeholder = { Text("Password") },
+                    trailingIcon = { Text("Generate", color = Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { pwd = Secure.generatePassphrase() }.padding(horizontal = 12.dp, vertical = 8.dp)) },
+                    colors = TextFieldDefaults.colors(focusedContainerColor = Color(0xFF151517), unfocusedContainerColor = Color(0xFF151517), focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = Accent, focusedTextColor = Color.White, unfocusedTextColor = Color.White))
+                if (pwd.isNotEmpty()) { val st = Secure.strength(pwd); Text("Strength: ${st.third}", color = when (st.second) { 0, 1 -> Bad; 2 -> Warn; else -> Good }, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp, start = 4.dp)) }
+                else Text("Anyone scanning needs this password. It cannot be recovered.", color = Color(0xFF7C7D85), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp, start = 4.dp))
+            }
+        }
+        if (signOn && keys != null) Text("Signed with this device's key  ${Secure.fingerprint(keys.second)}", color = Color(0xFF9FA0A8), fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, start = 4.dp).testTag("create_fp"))
         Spacer(Modifier.weight(1f))
         Box(Modifier.align(Alignment.CenterHorizontally).fillMaxWidth(0.82f).aspectRatio(1f).shadow(28.dp, RoundedCornerShape(32.dp), ambientColor = Accent.copy(alpha = 0.25f), spotColor = Accent.copy(alpha = 0.25f)).clip(RoundedCornerShape(32.dp)).background(Color.White), contentAlignment = Alignment.Center) {
             val b = bmp
