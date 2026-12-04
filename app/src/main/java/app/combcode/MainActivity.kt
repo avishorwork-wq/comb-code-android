@@ -159,7 +159,7 @@ private fun buildFeed(text: String, withCode: Boolean, kind: String? = null): Bi
             val sheet = Bitmap.createBitmap(cw + 56, ch + 56, Bitmap.Config.ARGB_8888)
             val sc = android.graphics.Canvas(sheet); sc.drawColor(android.graphics.Color.WHITE); sc.drawBitmap(code, pad, pad, null)
             val src = floatArrayOf(0f, 0f, sheet.width.toFloat(), 0f, sheet.width.toFloat(), sheet.height.toFloat(), 0f, sheet.height.toFloat())
-            val s = (if (kind != null) 940f else 640f) / sheet.width
+            val s = 640f / sheet.width
             val cx = 540f; val cy = 720f; val hw = sheet.width * s / 2; val hh = sheet.height * s / 2
             val dst = floatArrayOf(cx - hw + 20, cy - hh - 10, cx + hw - 5, cy - hh + 22, cx + hw + 14, cy + hh + 6, cx - hw - 12, cy + hh - 18)
             val m = android.graphics.Matrix(); m.setPolyToPoly(src, 0, dst, 0, 4)
