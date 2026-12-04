@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
 set -euxo pipefail
+if [ -f longread.flag ]; then
+  export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"; echo "sdk.dir=$ANDROID_HOME" > local.properties
+  gradle :app:installDebug --no-daemon; mkdir -p out; set +e
+  gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace -Pandroid.testInstrumentationRunnerArguments.class=app.combcode.LongRead > out/lr_gradle.log 2>&1
+  adb logcat -d -s LREAD:I AndroidRuntime:E > out/lread.log; exit 0
+fi
 if [ -f shots.flag ]; then bash ci-shots.sh; exit 0; fi
 export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
 PKG=app.combcode.scanner
