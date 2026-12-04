@@ -284,6 +284,11 @@ fun ScanScreen() {
         val edge = remember { Animatable(0f) }
         LaunchedEffect(result) { if (result != null) { edge.snapTo(0.55f); edge.animateTo(0f, tween(650)) } }
         if (edge.value > 0.01f) Box(Modifier.fillMaxSize().border(10.dp, Good.copy(alpha = edge.value), RoundedCornerShape(36.dp)))
+        if (demoFeed != null || camRef[0]?.cameraInfo?.hasFlashUnit() != false) Box(
+            Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp).clip(RoundedCornerShape(50))
+                .background(if (torch) Color.White else Color(0x66000000)).border(1.dp, Color(0x26FFFFFF), RoundedCornerShape(50))
+                .clickable { torch = !torch; camRef[0]?.cameraControl?.enableTorch(torch) }.padding(horizontal = 18.dp, vertical = 11.dp)
+        ) { Text("Light", color = if (torch) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
         val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
         val ctxS = LocalContext.current
         val issuers = remember { SecureReader.issuers(ctxS) + (if (demoKind != null) listOf(Issuers.Issuer("Demo Signer", Secure.fingerprint(DemoKey.pub))) else emptyList()) }
