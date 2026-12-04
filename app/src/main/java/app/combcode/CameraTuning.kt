@@ -50,13 +50,16 @@ class CamTuner(private val cam: Camera, private val pv: PreviewView) {
     private val evRange = cam.cameraInfo.exposureState.exposureCompensationRange
     private val sp = pv.context.getSharedPreferences("tune", 0)
     private var base = 0
+    private var fpKey = "ev"
     private var okEv = 0f; private var okN = 0; private var blurEma = -1f; private var wasRead = false
     private var off = 0
     private var applied = 0
     private var tEv = 0L; private var tFocus = 0L; private var tZoom = 0L; private var tSeen = System.currentTimeMillis(); private var tCycle = 0L
 
     init {
-        base = sp.getInt("learnedEv", 0).coerceIn(evRange.lower, evRange.upper)
+        val fp = "${android.os.Build.MODEL}|${evRange.lower}|${evRange.upper}|${cam.cameraInfo.zoomState.value?.maxZoomRatio}"   // device/camera fingerprint, no personal data
+        fpKey = "ev_" + fp.hashCode()
+        base = sp.getInt(fpKey, 0).coerceIn(evRange.lower, evRange.upper)   // a different phone/camera has another key, so it starts clean
         try {
             val ci = Camera2CameraInfo.from(cam.cameraInfo)
             val b = CaptureRequestOptions.Builder()
@@ -103,7 +106,7 @@ class CamTuner(private val cam: Camera, private val pv: PreviewView) {
         val blur = if (gn > 0) (gs.toFloat() / gn) * 100f / contrast else 0f
         blurEma = if (blurEma < 0) blur else blurEma * 0.7f + blur * 0.3f
         // learn which exposure offset gets this device reading, keep it for the next launch
-        if (read && !wasRead) { okEv += base; okN++; if (okN >= 3) { sp.edit().putInt("learnedEv", Math.round(okEv / okN)).apply(); okEv = 0f; okN = 0 } }
+        if (read && !wasRead) { okEv += base; okN++; if (okN >= 3) { sp.edit().putInt(fpKey, Math.round(okEv / okN).coerceIn(evRange.lower, evRange.upper)).apply(); okEv = 0f; okN = 0 } }
         wasRead = read
         if (box != null) tSeen = now
 
