@@ -54,6 +54,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import kotlinx.coroutines.delay
@@ -398,7 +399,7 @@ fun ScanScreen() {
                         PillButton("Copy", primary = pp.action == null, modifier = Modifier.weight(1f)) { (c.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Comb Code", txt)) }
                     }
                 } else {
-                Text(txt ?: "", color = Color.White, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, maxLines = 4, letterSpacing = (-0.2).sp)
+                if (txt != null && txt.startsWith("http", ignoreCase = true)) UrlText(txt) { try { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(txt))) } catch (_: Exception) {} } else Text(txt ?: "", color = Color.White, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, maxLines = 4, letterSpacing = (-0.2).sp)
                 Spacer(Modifier.height(18.dp))
                 val isUrl = txt?.startsWith("http") == true
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -609,4 +610,16 @@ fun SlideChips(labels: List<String>, sel: Int, modifier: Modifier = Modifier, on
             }
         }
     }
+}
+
+@Composable
+fun UrlText(url: String, onOpen: () -> Unit) {
+    val host = try { android.net.Uri.parse(url).host } catch (e: Exception) { null } ?: url.substringAfter("://").substringBefore('/')
+    val rest = url.substringAfter(host, "").let { if (it == "/") "" else it }
+    val t = androidx.compose.ui.text.buildAnnotatedString {
+        withStyle(androidx.compose.ui.text.SpanStyle(color = Color(0xFF8AB4F8), fontWeight = FontWeight.SemiBold, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)) { append(host) }
+        if (rest.isNotEmpty()) withStyle(androidx.compose.ui.text.SpanStyle(color = Color(0xFF8C93A6))) { append(rest) }
+    }
+    Text(t, fontSize = 22.sp, lineHeight = 29.sp, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onOpen).testTag("url_text"))
 }
