@@ -17,6 +17,7 @@ import android.util.Size
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -43,25 +44,45 @@ import androidx.core.content.ContextCompat
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(b: Bundle?) {
-        super.onCreate(b)
+        super.onCreate(b); androidx.activity.enableEdgeToEdge()
         setContent { MaterialTheme(colorScheme = darkColorScheme(background = Color.Black, surface = Color(0xFF111111))) { App() } }
     }
 }
 
+
+private fun decodedText(json: String): String? = try {
+    val o = org.json.JSONObject(json)
+    val arr = o.optJSONArray("bytes")
+    if (arr != null) {
+        val b = ByteArray(arr.length()) { arr.getInt(it).toByte() }
+        String(b, Charsets.UTF_8)
+    } else o.optString("text").ifEmpty { null }
+} catch (e: Exception) { null }
+
+private val Accent = Color(0xFF7CF5C0)
+private val Card = Color(0xE6141414)
+
 @Composable
 fun App() {
     var tab by remember { mutableStateOf(0) }
-    Scaffold(
-        containerColor = Color.Black,
-        bottomBar = {
-            NavigationBar(containerColor = Color(0xFF0B0B0B)) {
-                NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { }, label = { Text("Scan", fontSize = 15.sp) })
-                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { }, label = { Text("Create", fontSize = 15.sp) })
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        Crossfade(tab, animationSpec = androidx.compose.animation.core.tween(220), label = "tab") { if (it == 0) ScanScreen() else CreateScreen() }
+        Row(
+            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 18.dp)
+                .clip(RoundedCornerShape(50)).background(Color(0xE6161616)).padding(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            listOf("Scan", "Create").forEachIndexed { i, l ->
+                val sel = tab == i
+                val bg by androidx.compose.animation.animateColorAsState(if (sel) Color.White else Color.Transparent, label = "bg")
+                Box(
+                    Modifier.clip(RoundedCornerShape(50)).background(bg)
+                        .clickable { if (!sel) { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); tab = i } }
+                        .padding(horizontal = 26.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) { Text(l, color = if (sel) Color.Black else Color(0xFFBBBBBB), fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
             }
-        }
-    ) { pad ->
-        Box(Modifier.padding(pad).fillMaxSize()) {
-            Crossfade(tab, label = "tab") { if (it == 0) ScanScreen() else CreateScreen() }
         }
     }
 }
@@ -113,10 +134,60 @@ fun ScanScreen() {
             }, ContextCompat.getMainExecutor(c))
             root
         })
-        Column(Modifier.align(Alignment.BottomCenter).padding(24.dp)) {
-            Text(status, color = Color.White)
-            result?.let { Text(it, color = Color.White, fontSize = 13.sp) }
+        Reticle(locked = result != null)
+        val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+        val txt = result?.let { decodedText(it) ?: it }
+        LaunchedEffect(result) { if (result != null) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = txt != null, modifier = Modifier.align(Alignment.BottomCenter),
+            enter = androidx.compose.animation.slideInVertically(androidx.compose.animation.core.spring(0.8f, 380f)) { it } + androidx.compose.animation.fadeIn(),
+            exit = androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut()
+        ) {
+            Column(Modifier.fillMaxWidth().padding(16.dp).padding(bottom = 76.dp).clip(RoundedCornerShape(28.dp)).background(Card).padding(20.dp)) {
+                Text("Comb Code", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(6.dp))
+                Text(txt ?: "", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Medium, maxLines = 6)
+                Spacer(Modifier.height(14.dp))
+                val c = LocalContext.current
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PillButton("Copy") { (c.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Comb Code", txt)) }
+                    PillButton("Share") {
+                        val i = android.content.Intent(android.content.Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, txt) }
+                        c.startActivity(android.content.Intent.createChooser(i, null))
+                    }
+                    if (txt?.startsWith("http") == true) PillButton("Open") { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(txt))) }
+                    PillButton("Scan again") { result = null; status = "Point at a Comb Code" }
+                }
+            }
         }
+        if (txt == null) Text(status, color = Color.White.copy(alpha = .85f), fontSize = 15.sp,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 110.dp).clip(RoundedCornerShape(50)).background(Color(0x99000000)).padding(horizontal = 16.dp, vertical = 8.dp))
+    }
+}
+
+@Composable
+fun PillButton(label: String, onClick: () -> Unit) {
+    Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF2A2A2A)).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+fun Reticle(locked: Boolean) {
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "r")
+    val pulse by t.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1400), androidx.compose.animation.core.RepeatMode.Reverse), label = "p")
+    val scale by androidx.compose.animation.core.animateFloatAsState(if (locked) 0.88f else 1f, androidx.compose.animation.core.spring(0.55f, 300f), label = "s")
+    val col = if (locked) Accent else Color.White.copy(alpha = 0.55f + 0.35f * pulse)
+    Canvas(Modifier.fillMaxSize()) {
+        val side = minOf(size.width, size.height) * 0.68f * scale
+        val left = (size.width - side) / 2; val top = (size.height - side) / 2 - size.height * 0.04f
+        val len = side * 0.16f; val sw = 5.dp.toPx()
+        val st = androidx.compose.ui.graphics.drawscope.Stroke(width = sw, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        fun corner(x: Float, y: Float, dx: Float, dy: Float) {
+            val p = androidx.compose.ui.graphics.Path().apply { moveTo(x, y + dy * len); lineTo(x, y); lineTo(x + dx * len, y) }
+            drawPath(p, col, style = st)
+        }
+        corner(left, top, 1f, 1f); corner(left + side, top, -1f, 1f); corner(left, top + side, 1f, -1f); corner(left + side, top + side, -1f, -1f)
     }
 }
 
@@ -135,7 +206,7 @@ fun CreateScreen() {
             bmp = Bitmap.createBitmap(r, 2, w, w, h, Bitmap.Config.ARGB_8888)
         }
     }
-    Column(Modifier.fillMaxSize().padding(20.dp)) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 96.dp)) {
         Text("Create", fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White)
         Spacer(Modifier.height(16.dp))
         OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), label = { Text("Text or link") }, shape = RoundedCornerShape(16.dp))
