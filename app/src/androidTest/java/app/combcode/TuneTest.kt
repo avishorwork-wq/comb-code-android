@@ -55,7 +55,7 @@ class TuneTest {
     }
 
     /** Parallel decode: 1 engine vs 2 engines (2 worker WebViews) on a stream of unreadable frames ending in a readable one. */
-    @Test fun parallelDecode() {
+    fun parallelDecode() {
         val engines = ArrayList<ReaderEngine>()
         val sc = androidx.test.core.app.ActivityScenario.launch(MainActivity::class.java)
         sc.onActivity { a -> val root = a.findViewById<android.view.ViewGroup>(android.R.id.content); repeat(2) { engines.add(ReaderEngine(a, root)) } }
@@ -86,6 +86,35 @@ class TuneTest {
             Log.i("TUNE", "RESULT parallel $label engines=$n ok=${ok.count { it }}/6 ttr_median=${ttr[3]} max=${ttr[5]} mainStallMax=${jank.max()}ms cpus=${Runtime.getRuntime().availableProcessors()}")
         }
         run(1, "single_a"); run(2, "dual"); run(1, "single_b")
+        sc.close()
+    }
+
+    /** How long a frame WITHOUT a readable code occupies the reader (this is what delays the next frame's read). */
+    @Test fun failCost() {
+        var engine: ReaderEngine? = null
+        val sc = androidx.test.core.app.ActivityScenario.launch(MainActivity::class.java)
+        sc.onActivity { a -> engine = ReaderEngine(a, a.findViewById<android.view.ViewGroup>(android.R.id.content)) }
+        val t0 = System.currentTimeMillis()
+        while (engine?.ready != true && System.currentTimeMillis() - t0 < 60000) Thread.sleep(200)
+        val rnd = java.util.Random(1)
+        fun mk(kind: String): android.graphics.Bitmap {
+            val b = android.graphics.Bitmap.createBitmap(1280, 720, android.graphics.Bitmap.Config.ARGB_8888)
+            val c = android.graphics.Canvas(b)
+            when (kind) {
+                "blank" -> c.drawColor(0xFF808080.toInt())
+                "noise" -> { val px = IntArray(1280 * 720) { val g = 100 + rnd.nextInt(60); 0xFF000000.toInt() or (g shl 16) or (g shl 8) or g }; b.setPixels(px, 0, 1280, 0, 0, 1280, 720) }
+                "text" -> { c.drawColor(android.graphics.Color.WHITE); val p = android.graphics.Paint(); p.textSize = 40f; for (i in 0 until 16) c.drawText("The quick brown fox jumps over the lazy dog $i", 20f, 40f + i * 44f, p) }
+                "blurcode" -> { val g = frame(); val sm = android.graphics.Bitmap.createScaledBitmap(g, 64, 36, true); return android.graphics.Bitmap.createScaledBitmap(sm, 1280, 720, true) }
+                else -> { c.drawColor(0xFF777777.toInt()); val p = android.graphics.Paint(); p.color = 0xFF999999.toInt(); for (i in 0 until 40) c.drawRect(i * 32f, 100f, i * 32f + 14f, 600f, p) }
+            }
+            return b
+        }
+        for (k in listOf("blank", "noise", "text", "blurcode", "stripes")) {
+            val ms = ArrayList<Long>()
+            repeat(3) { val l = java.util.concurrent.CountDownLatch(1); var r: ReaderEngine.Result? = null; val b = mk(k)
+                engine!!.decode(b) { r = it; l.countDown() }; l.await(20, java.util.concurrent.TimeUnit.SECONDS); ms.add(r?.ms ?: -1) }
+            Log.i("TUNE", "RESULT failcost $k ms=$ms")
+        }
         sc.close()
     }
 }
