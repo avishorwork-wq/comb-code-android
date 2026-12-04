@@ -31,7 +31,7 @@ set +e
 gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace -Pandroid.testInstrumentationRunnerArguments.class=app.combcode.ParityTest,app.combcode.SmokeTest
 set -e
 mkdir -p out
-adb logcat -d -s PARITY:I PARITY_SUMMARY:I > out/parity.log || true
+adb logcat -d -s PARITY:I PARITY_SUMMARY:I PARITYB:I PARITYB_SUMMARY:I > out/parity.log || true
 adb logcat -d -s chromium:E AndroidRuntime:E CameraX:W Camera2CameraImpl:W > out/chromium.log || true
 tail -3 out/parity.log
 exit 0
