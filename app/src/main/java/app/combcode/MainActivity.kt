@@ -103,7 +103,12 @@ private fun decodedBytes(json: String): ByteArray? = try {
 
 /** Per-frame decode budgets. A boxed code gets the full budget; a frame the locator cannot box (usually no code) gets the shorter one so the next frame is never stuck behind it.
  *  Switches: 6000 = always full (no lost reads, slow rejection of textured no-code frames); 1000 = fastest rejection; 1800 = default middle ground. */
-object ScanPolicy { const val FULL_BUDGET_MS = 6000L; const val BLIND_BUDGET_MS = 1800L }
+object ScanPolicy {
+    const val FULL_BUDGET_MS = 6000L
+    const val BLIND_BUDGET_MS = 1800L
+    /** steady: a code was boxed in the last 400 ms. boxed: the locator gave a box for this frame. */
+    fun budget(steady: Boolean, boxed: Boolean): Long = if (steady || boxed) FULL_BUDGET_MS else BLIND_BUDGET_MS
+}
 
 @Composable
 fun App() {
@@ -311,14 +316,14 @@ fun ScanScreen() {
                         }
                     }
                     // steady state (a code was boxed in the last 400 ms): decode straight away, no gate, no added latency
-                    if (System.currentTimeMillis() - lastBoxed < 400) decodeIt(ScanPolicy.FULL_BUDGET_MS)
+                    if (System.currentTimeMillis() - lastBoxed < 400) decodeIt(ScanPolicy.budget(true, true))
                     else if (CodeLike.flat(bmp)) { busy.set(false); failN++; status = "Searching..." }   // no detail at all: nothing to read, skip gate and decode
                     else engine.locateGate(bmp) { gb ->
                         val now = System.currentTimeMillis()
                         if (gb != null) lastBoxed = now
                         if (gb == null && now - lastBlind < 1500) { busy.set(false); failN++; status = "Searching..."; return@locateGate }
                         if (gb == null) lastBlind = now
-                        decodeIt(if (gb != null) ScanPolicy.FULL_BUDGET_MS else ScanPolicy.BLIND_BUDGET_MS)
+                        decodeIt(ScanPolicy.budget(false, gb != null))
                     }
                     // adaptation: after the decode was dispatched, on its own thread, latest-only, and only while reads are failing
                     if (failN > 0 && tuner != null && tuneBusy.compareAndSet(false, true)) tuneExec.execute { try { tuner.onFrame(bmp, bx, false) } finally { tuneBusy.set(false) } }

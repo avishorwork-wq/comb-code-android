@@ -58,6 +58,15 @@ class NegTest {
         return L
     }
 
+    @Test
+    fun policyBudgets() {
+        org.junit.Assert.assertEquals(ScanPolicy.FULL_BUDGET_MS, ScanPolicy.budget(true, true))
+        org.junit.Assert.assertEquals(ScanPolicy.FULL_BUDGET_MS, ScanPolicy.budget(true, false))
+        org.junit.Assert.assertEquals(ScanPolicy.FULL_BUDGET_MS, ScanPolicy.budget(false, true))
+        org.junit.Assert.assertEquals(ScanPolicy.BLIND_BUDGET_MS, ScanPolicy.budget(false, false))
+        android.util.Log.i("PARITYX", "{\"kind\":\"policy\",\"full\":" + ScanPolicy.FULL_BUDGET_MS + ",\"blind\":" + ScanPolicy.BLIND_BUDGET_MS + "}")
+    }
+
     @Test fun negFeatures() {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val dir = File(ctx.filesDir, "ts")
@@ -92,7 +101,7 @@ class NegTest {
                 engine!!.locateGate(bmp) { gb -> boxed = gb != null; gateMs = System.currentTimeMillis() - s; l.countDown() }
                 l.await(20, TimeUnit.SECONDS)
                 val d = CountDownLatch(1); val ds = System.currentTimeMillis()
-                engine!!.decode(bmp, if (boxed) ScanPolicy.FULL_BUDGET_MS else ScanPolicy.BLIND_BUDGET_MS) { r -> ok = r.ok; read = r.json.take(60); decMs = System.currentTimeMillis() - ds; d.countDown() }
+                engine!!.decode(bmp, ScanPolicy.budget(false, boxed)) { r -> ok = r.ok; read = r.json.take(60); decMs = System.currentTimeMillis() - ds; d.countDown() }
                 d.await(20, TimeUnit.SECONDS)
                 if (decMs >= ScanPolicy.BLIND_BUDGET_MS - 100) Thread.sleep(2500)
             }
