@@ -572,9 +572,16 @@ fun Reticle(locked: Boolean, box: FloatArray?, quad: FloatArray?, bad: Boolean =
 @Composable
 private fun Seg(label: String, sel: Boolean, onClick: () -> Unit) {
     val P = LocalPal.current
-    val bg by animateColorAsState(if (sel) P.thumb else P.chipOff, tween(200), label = "sb")
-    Box(Modifier.clip(RoundedCornerShape(50)).background(bg).border(1.dp, if (sel) P.border else P.borderSoft, RoundedCornerShape(50)).clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 10.dp)) {
+    val ease = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
+    val k by animateFloatAsState(if (sel) 1f else 0f, tween(300, easing = ease), label = "sk")
+    val bg by animateColorAsState(if (sel) P.thumb else P.chipOff, tween(300, easing = ease), label = "sb")
+    Row(Modifier.clip(RoundedCornerShape(50)).background(bg).border(1.dp, if (sel) P.border else P.borderSoft, RoundedCornerShape(50)).clickable(onClick = onClick).padding(start = 18.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = if (sel) P.text else P.sub, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.width(10.dp))
+        // sliding knob: the same ease-in-out, no color-only change
+        Box(Modifier.width(34.dp).height(20.dp).clip(RoundedCornerShape(50)).background(if (sel) P.text else P.borderSoft)) {
+            Box(Modifier.offset(x = (3f + 14f * k).dp, y = 3.dp).size(14.dp).clip(RoundedCornerShape(50)).background(if (sel) P.thumb else P.chipOff))
+        }
     }
 }
 
