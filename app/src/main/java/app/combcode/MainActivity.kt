@@ -68,6 +68,57 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.aspectRatio
 
+/** Logo on the Fold cover screen while scanning. Every path fails silently: a device
+ *  without a live presentation display simply never shows it, and nothing here may
+ *  crash or touch the inner-screen app. Untested on a real Fold. */
+private object CoverLogo {
+    private var pres: android.app.Presentation? = null
+    private var dm: android.hardware.display.DisplayManager? = null
+    private var ctx: android.content.Context? = null
+    var active = false
+        set(v) { field = v; sync() }
+    private val listener = object : android.hardware.display.DisplayManager.DisplayListener {
+        override fun onDisplayAdded(id: Int) { sync() }
+        override fun onDisplayRemoved(id: Int) { sync() }
+        override fun onDisplayChanged(id: Int) {}
+    }
+    fun attach(a: android.app.Activity) {
+        try {
+            ctx = a.applicationContext
+            dm = a.getSystemService(android.content.Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager
+            dm?.registerDisplayListener(listener, null)
+        } catch (e: Exception) { }
+    }
+    private fun sync() {
+        try {
+            val d = dm ?: return
+            val ds = d.getDisplays(android.hardware.display.DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
+            if (active && ds.isNotEmpty() && pres == null) {
+                val c = ctx ?: return
+                val p = android.app.Presentation(c, ds[0])
+                val fl = android.widget.FrameLayout(c)
+                fl.setBackgroundColor(android.graphics.Color.WHITE)
+                val iv = android.widget.ImageView(c)
+                iv.setImageResource(R.drawable.ic_fg)
+                iv.adjustViewBounds = true
+                iv.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                val lp = android.widget.FrameLayout.LayoutParams(
+                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT)
+                val m = (48 * c.resources.displayMetrics.density).toInt()
+                lp.setMargins(m, m, m, m)
+                fl.addView(iv, lp)
+                p.setContentView(fl)
+                p.show()
+                pres = p
+            } else if ((!active || ds.isEmpty()) && pres != null) {
+                try { pres?.dismiss() } catch (e: Exception) { }
+                pres = null
+            }
+        } catch (e: Exception) { pres = null }
+    }
+}
+
 class MainActivity : ComponentActivity() {
     private val updater by lazy { com.google.android.play.core.appupdate.AppUpdateManagerFactory.create(this) }
     private val updateLauncher = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult()) { }
@@ -89,7 +140,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() { super.onResume(); checkForUpdate() }
 
     override fun onCreate(b: Bundle?) {
-        enableEdgeToEdge(); super.onCreate(b); TuneConfig.init(applicationContext)
+        enableEdgeToEdge(); super.onCreate(b); TuneConfig.init(applicationContext); CoverLogo.attach(this)
         if (intent.getBooleanExtra("pin_widget", false) && (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) try { android.appwidget.AppWidgetManager.getInstance(this).requestPinAppWidget(android.content.ComponentName(this, app.combcode.widget.CellWidget::class.java), null, null) } catch (_: Throwable) {}
         if (android.os.Build.VERSION.SDK_INT >= 31) splashScreen.setOnExitAnimationListener { sv ->
             sv.animate().alpha(0f).scaleX(1.25f).scaleY(1.25f).setDuration(450).withEndAction { sv.remove() }.start()
@@ -361,6 +412,7 @@ fun ScanScreen() {
         LaunchedEffect(Unit) { val t0 = withFrameMillis { it }; while (withFrameMillis { it } - t0 < 1800) {}; showCode = true }
     }
     DisposableEffect(Unit) { onDispose { engineRef[0]?.destroy(); engineRef[0] = null } }
+    DisposableEffect(Unit) { CoverLogo.active = true; onDispose { CoverLogo.active = false } }
     Box(Modifier.fillMaxSize()) {
         if (demoFeed != null) {
             val cur = if (showCode) feedCode else feedBmp
