@@ -4,7 +4,7 @@ android {
   compileSdk = 34
   ndkVersion = "26.1.10909125"
   defaultConfig {
-    applicationId = "app.combcode.scanner"; minSdk = 26; targetSdk = 34
+    applicationId = "app.combcode.scanner"; minSdk = 26; targetSdk = 36
     versionCode = 1; versionName = "0.1.0"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     ndk { abiFilters += listOf("arm64-v8a") }
     externalNativeBuild { cmake { cppFlags += "-std=c++17 -O3"; arguments += "-DANDROID_STL=c++_shared" } }
