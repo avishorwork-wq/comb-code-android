@@ -133,9 +133,9 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
         }, maxMs)
     }
 
-    /** Stops the read in flight without replacing the engine: ends the reader's worker and trips its time cap so every further attempt of this frame fails at once. A fresh worker is warmed right away. */
+    /** Stops the read in flight without replacing the engine: ends the reader's worker and trips its time cap so every further attempt of this frame fails at once. The reader's read-state flags are cleared 120 ms later (the aborted attempt has unwound by then) and a fresh worker is warmed. */
     fun abort() {
-        main.post { web.evaluateJavascript("if(window.__overallCap147){window.__overallCap147=1;try{PrismBoundedWorker.stop()}catch(e){}};try{PrismBoundedWorker.warm()}catch(e){}", null) }
+        main.post { web.evaluateJavascript("if(window.__overallCap147){window.__overallCap147=1;try{PrismBoundedWorker.stop()}catch(e){}};setTimeout(function(){window.__overallCap147=0;window.__reentry=false;try{PrismBoundedWorker.warm()}catch(e){}},120)", null) }
     }
 
     fun evalDebug(js: String, cb: (String) -> Unit) { main.post { web.evaluateJavascript(js) { cb(it ?: "null") } } }
