@@ -218,7 +218,8 @@ fun UpdateArt(modifier: Modifier = Modifier) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val dark = LocalPal.current.bg.luminance() < 0.5f
     val id = remember(dark) { ctx.resources.getIdentifier(if (dark) "update_art_dark" else "update_art", "drawable", ctx.packageName) }
-    if (id != 0) androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(id), null, modifier)
+    // The dark picture has the logo on a larger transparent canvas (logo ~59% of the width, light one ~99%), so draw it larger inside the same box to match the light size.
+    if (id != 0) Box(modifier, contentAlignment = Alignment.Center) { androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(id), null, if (dark) Modifier.requiredSize(355.dp) else Modifier.fillMaxSize()) }
 }
 
 /** Pill button whose background is a seamless honeycomb in the logo colours; the label sits on a white chip. */

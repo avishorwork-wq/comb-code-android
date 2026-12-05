@@ -23,6 +23,7 @@ if [ -f longonly.flag ]; then
   adb logcat -d -s LONG:I AndroidRuntime:E > out/long.log; adb exec-out run-as app.combcode.scanner tar c files/long > out/long.tar; exit 0
 fi
 if [ -f shots.flag ]; then bash ci-shots.sh; exit 0; fi
+if [ -f updshots.flag ]; then bash ci-upd.sh; exit 0; fi
 export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
 PKG=app.combcode.scanner
 echo "sdk.dir=$ANDROID_HOME" > local.properties
