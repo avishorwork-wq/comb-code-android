@@ -174,6 +174,16 @@ fun HexButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit)
                 y += 1.5f * r; row++
             }
         }
+        if (dark) Canvas(Modifier.matchParentSize()) {
+            val h = size.height; val sw = 1.5.dp.toPx()
+            for (i in 0 until 10) {
+                val a = 0.34f * (1f - i / 10f) * (1f - i / 10f)
+                val inset = i * sw + sw / 2; val oy = i * 0.5.dp.toPx()
+                drawRoundRect(Color.Black.copy(alpha = a), topLeft = androidx.compose.ui.geometry.Offset(inset, inset + oy),
+                    size = androidx.compose.ui.geometry.Size(size.width - 2 * inset, h - 2 * inset),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(maxOf(0f, h / 2 - inset)), style = androidx.compose.ui.graphics.drawscope.Stroke(sw))
+            }
+        }
         var fs by remember(label) { mutableStateOf(22f) }
         Text(label, color = if (dark) Color.Black else Color.White, fontSize = fs.sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
             modifier = Modifier.padding(horizontal = 16.dp), onTextLayout = { if (it.hasVisualOverflow && fs > 13f) fs -= 1f })
