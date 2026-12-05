@@ -148,7 +148,8 @@ private fun hexPath(cx: Float, cy: Float, r: Float): androidx.compose.ui.graphic
 @Composable
 fun UpdateArt(modifier: Modifier = Modifier) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val id = remember { ctx.resources.getIdentifier("update_art", "drawable", ctx.packageName) }
+    val dark = LocalPal.current.bg.luminance() < 0.5f
+    val id = remember(dark) { ctx.resources.getIdentifier(if (dark) "update_art_dark" else "update_art", "drawable", ctx.packageName) }
     if (id != 0) androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(id), null, modifier)
 }
 
@@ -181,7 +182,7 @@ fun UpdateRequiredScreen() {
     val P = LocalPal.current
     val ctx = androidx.compose.ui.platform.LocalContext.current
     Column(Modifier.fillMaxSize().background(P.bg).statusBarsPadding().navigationBarsPadding().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        if (ctx.resources.getIdentifier("update_art", "drawable", ctx.packageName) != 0) { UpdateArt(Modifier.size(170.dp)); Spacer(Modifier.height(26.dp)) }
+        if (ctx.resources.getIdentifier("update_art", "drawable", ctx.packageName) != 0) { UpdateArt(Modifier.size(210.dp)); Spacer(Modifier.height(26.dp)) }
         Text("Update needed", color = P.text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp))
         Text("This version of Comb Code is out of date. Update to keep scanning and creating codes.", color = P.sub, fontSize = 16.sp, lineHeight = 22.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
