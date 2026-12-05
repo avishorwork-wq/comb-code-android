@@ -25,9 +25,11 @@ object TuneConfig {
         "zoomInFrac" to Triple(0.2f, 0.08f, 0.4f), "zoomOutFrac" to Triple(0.75f, 0.5f, 0.95f), "zoomMax" to Triple(4f, 1f, 6f))
     private val v = HashMap<String, Float>().apply { spec.forEach { (k, t) -> put(k, t.first) } }
     fun get(k: String) = v[k] ?: spec[k]!!.first
+    /** Lowest app versionCode allowed to run. Raised in tuning.json only for critical updates; 0 (or missing) never blocks. */
+    val minVersion = androidx.compose.runtime.mutableIntStateOf(0)
     fun apply(json: String): Int {
         var n = 0
-        try { val o = org.json.JSONObject(json); for ((k, t) in spec) if (o.has(k)) { val d = o.optDouble(k, Double.NaN); if (!d.isNaN()) { v[k] = d.toFloat().coerceIn(t.second, t.third); n++ } } } catch (_: Throwable) {}
+        try { val o = org.json.JSONObject(json); if (o.has("minVersionCode")) { minVersion.intValue = o.optInt("minVersionCode", 0).coerceAtLeast(0); n++ }; for ((k, t) in spec) if (o.has(k)) { val d = o.optDouble(k, Double.NaN); if (!d.isNaN()) { v[k] = d.toFloat().coerceIn(t.second, t.third); n++ } } } catch (_: Throwable) {}
         return n
     }
     /** Load cached config now, refresh from the network in the background (never blocks, never throws). */

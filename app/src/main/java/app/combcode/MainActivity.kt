@@ -134,6 +134,24 @@ object ScanPolicy {
     fun budget(steady: Boolean, boxed: Boolean): Long = if (steady) FULL_BUDGET_MS else if (boxed) BOXED_BUDGET_MS else BLIND_BUDGET_MS
 }
 
+/** Full-screen stop shown when the app is older than the version marked as required. One button to the Play listing. */
+@Composable
+fun UpdateRequiredScreen() {
+    val P = LocalPal.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    Column(Modifier.fillMaxSize().background(P.bg).statusBarsPadding().navigationBarsPadding().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Text("Update needed", color = P.text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(12.dp))
+        Text("This version of Comb Code is out of date. Update to keep scanning and creating codes.", color = P.sub, fontSize = 16.sp, lineHeight = 22.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Spacer(Modifier.height(28.dp))
+        PillButton("Update on Google Play", primary = true, modifier = Modifier.fillMaxWidth()) {
+            val id = ctx.packageName
+            try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=$id")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            catch (_: Throwable) { try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/apps/details?id=$id")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Throwable) {} }
+        }
+    }
+}
+
 @Composable
 fun App() {
     var tab by remember { mutableStateOf(0) }
@@ -147,9 +165,14 @@ fun App() {
     val pillX = 120.dp * p
     val P = LocalPal.current
     val view0 = androidx.compose.ui.platform.LocalView.current
+    val ctxU = androidx.compose.ui.platform.LocalContext.current
+    val myVersion = remember { try { androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(ctxU.packageManager.getPackageInfo(ctxU.packageName, 0)).toInt() } catch (_: Throwable) { Int.MAX_VALUE } }
+    val forceDemo = remember { (ctxU.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 && (ctxU as? android.app.Activity)?.intent?.getBooleanExtra("demo_update", false) == true }
+    val mustUpdate = forceDemo || TuneConfig.minVersion.intValue > myVersion
+    androidx.activity.compose.BackHandler(enabled = mustUpdate) { }
     SideEffect { (view0.context as? android.app.Activity)?.window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view0).isAppearanceLightStatusBars = (tab == 1 && !P.dark) } }
     Box(Modifier.fillMaxSize().background(P.bg).graphicsLayer { alpha = appAlpha; scaleX = appScale; scaleY = appScale }) {
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = (1f - p / 0.35f).coerceIn(0f, 1f) }) { ScanScreen() }
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = (1f - p / 0.35f).coerceIn(0f, 1f) }) { if (!mustUpdate) ScanScreen() }
         if (p > 0.001f) Box(Modifier.fillMaxSize().graphicsLayer { val a = ((p - 0.3f) / 0.7f).coerceIn(0f, 1f); alpha = a; val s = 0.94f + 0.06f * a; scaleX = s; scaleY = s }.background(P.bg)) { CreateScreen() }
         Box(
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 18.dp)
@@ -168,6 +191,7 @@ fun App() {
                 }
             }
         }
+        if (mustUpdate) UpdateRequiredScreen()
     }
 }
 
