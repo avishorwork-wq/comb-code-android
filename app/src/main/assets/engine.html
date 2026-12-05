@@ -433,10 +433,16 @@ function estMotionAngle(img){const W=img.width,H=img.height,d=img.data,g=new Flo
  window.__lastRatio=bv;return best*step;}
 function mlb(img,L,it){if(!budget(img))return null;const c=saliencyCrop(img,.15)||img;return lrLine(c,L,estMotionAngle(c),it);}
 
-function fft1(re,im,n,inv){for(let i=1,j=0;i<n;i++){let bit=n>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t;}}
+function fft1o(re,im,n,inv){for(let i=1,j=0;i<n;i++){let bit=n>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t;}}
  for(let len=2;len<=n;len<<=1){const ang=2*Math.PI/len*(inv?1:-1),wr=Math.cos(ang),wi=Math.sin(ang);
   for(let i=0;i<n;i+=len){let cr=1,ci=0;for(let j=0;j<len/2;j++){const a=i+j,b=a+len/2,xr=re[b]*cr-im[b]*ci,xi=re[b]*ci+im[b]*cr;re[b]=re[a]-xr;im[b]=im[a]-xi;re[a]+=xr;im[a]+=xi;const t=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=t;}}}
  if(inv)for(let i=0;i<n;i++){re[i]/=n;im[i]/=n;}}
+const __tw={};function fft1f(re,im,n,inv){for(let i=1,j=0;i<n;i++){let bit=n>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t;}}
+ const key=n*2+(inv?1:0);let T=__tw[key];if(!T){T=__tw[key]={};for(let len=2;len<=n;len<<=1){const ang=2*Math.PI/len*(inv?1:-1),wr=Math.cos(ang),wi=Math.sin(ang),hl=len>>1,tr=new Float64Array(hl),ti=new Float64Array(hl);let cr=1,ci=0;for(let j=0;j<hl;j++){tr[j]=cr;ti[j]=ci;const t=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=t;}T[len]=[tr,ti];}}
+ for(let len=2;len<=n;len<<=1){const hl=len>>1,tr=T[len][0],ti=T[len][1];
+  for(let i=0;i<n;i+=len){for(let j=0;j<hl;j++){const a=i+j,b=a+hl,cr=tr[j],ci=ti[j],xr=re[b]*cr-im[b]*ci,xi=re[b]*ci+im[b]*cr;re[b]=re[a]-xr;im[b]=im[a]-xi;re[a]+=xr;im[a]+=xi;}}}
+ if(inv)for(let i=0;i<n;i++){re[i]/=n;im[i]/=n;}}
+function fft1(re,im,n,inv){return window.__fftFast!==false?fft1f(re,im,n,inv):fft1o(re,im,n,inv);}
 function fft2(re,im,N,inv){const rr=new Float64Array(N),ri=new Float64Array(N);
  for(let y=0;y<N;y++){rr.set(re.subarray(y*N,y*N+N));ri.set(im.subarray(y*N,y*N+N));fft1(rr,ri,N,inv);re.set(rr,y*N);im.set(ri,y*N);}
  for(let x=0;x<N;x++){for(let y=0;y<N;y++){rr[y]=re[y*N+x];ri[y]=im[y*N+x];}fft1(rr,ri,N,inv);for(let y=0;y<N;y++){re[y*N+x]=rr[y];im[y*N+x]=ri[y];}}}
@@ -493,6 +499,7 @@ return new ImageData(out,w,h)}
 window.__pres.gln_orig=glNorm;window.__pres.gln_fast=glNormFast;window.__pres.gln=img=>window.__glFast!==false?glNormFast(img):glNorm(img);
 window.__pres.mlg19=img=>mlg(img,19);window.__pres.mlg31=img=>mlg(img,31);
 window.__pres.mlw9=img=>mlw(img,9,.003);
+for(const nm of ['mlw19','mlw31','mlf19','mlf31']){const f=window.__pres[nm];if(!f)continue;window.__pres[nm+'_orig']=img=>{const o=window.__fftFast;window.__fftFast=false;try{return f(img)}finally{window.__fftFast=o}};window.__pres[nm+'_fast']=img=>{const o=window.__fftFast;window.__fftFast=true;try{return f(img)}finally{window.__fftFast=o}};}
 window.__pres.mlb19=img=>mlb(img,19,8);window.__pres.mlb31=img=>mlb(img,31,8);window.__pres.mlb9=img=>mlb(img,9,8);
 window.__pres.mlb19b=img=>mlb(img,19,16);window.__pres.mlb31b=img=>mlb(img,31,16);
 })();

@@ -68,3 +68,10 @@ Levers tried, all negative: reader early-out, feature reorder, budget scale, cha
 - Same-job A/B (run 47488140494): reads 683 off / 683 fast / 667 off repeat, 0 wrong; total ms about 886k -> 838k per pass (-5%), median 93 -> 87.5 ms.
 - Golden check on the shipped tree (run 47501070400): 738/738 expected reads, 0 wrong.
 - Gain is modest: only chains that reach gln benefit. Next: wienerLine/estMotionAngle (mlw/mlg), llBoost.
+
+## Dec 5 13:20 IST FFT twiddle cache for mlw/mlf (shipped to theme, emulator results, not a real phone)
+- engine.html: fft1 uses cached twiddle tables built with the same recurrence (values identical). window.__fftFast=false restores the original (fft1o).
+- Byte identity: run 47503311942, original vs fast mlw19 and mlw31 output equal on 772/772 scenes. Median 312 -> 248 ms (mlw19), 305 -> 247 ms (mlw31); these include unchanged crop and angle work.
+- Same-job A/B (run 47508563418, off/on/off): reads 665 / 673 / 679, 0 wrong (inside runner noise); total ms 940k / 885k / 867k, so the end-to-end time gain is not distinguishable from runner drift.
+- Golden bonly run 47505941842: 665/738 reads, 0 wrong, 107 cut at 6 s (slow runner; same-job A/B above is the valid comparison).
+- Shipped because output is provably identical and the variant itself is faster; do not claim an end-to-end speedup from it.
