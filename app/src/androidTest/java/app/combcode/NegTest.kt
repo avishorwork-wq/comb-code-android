@@ -134,7 +134,7 @@ class NegTest {
         sc.onActivity { ch[0] = android.view.Choreographer.getInstance(); ch[0]!!.postFrameCallback(cb) }
         fun readCode(): Long {
             var ms = -1L; val l = CountDownLatch(1); val s = System.currentTimeMillis()
-            engine!!.decode(code, ScanPolicy.FULL_BUDGET_MS) { r -> ms = if (r.ok) System.currentTimeMillis() - s else -2L; l.countDown() }
+            engine!!.decode(code, ScanPolicy.FULL_BUDGET_MS) { r -> ms = if (r.ok) System.currentTimeMillis() - s else -2L; if (!r.ok) android.util.Log.i("PARITYX", "readfail " + r.json.take(100)); l.countDown() }
             l.await(20, TimeUnit.SECONDS); return ms
         }
         readCode()
@@ -148,8 +148,8 @@ class NegTest {
             engine!!.decode(bmp, ScanPolicy.budget(false, boxed)) { r -> ok = r.ok; d.countDown() }
             d.await(20, TimeUnit.SECONDS)
             val reject = System.currentTimeMillis() - s
-            val rd = readCode()
-            android.util.Log.i("PARITYX", JSONObject().put("kind", "rej").put("scene", n).put("boxed", boxed).put("rejected", !ok).put("reject_ms", reject).put("next_read_ms", rd).toString())
+            val rd = readCode(); val rd2 = readCode(); val rd3 = readCode()
+            android.util.Log.i("PARITYX", JSONObject().put("kind", "rej").put("scene", n).put("boxed", boxed).put("rejected", !ok).put("reject_ms", reject).put("next_read_ms", rd).put("read2_ms", rd2).put("read3_ms", rd3).toString())
         }
         run.set(false); Thread.sleep(100)
         val a = ArrayList(deltas).sorted()
