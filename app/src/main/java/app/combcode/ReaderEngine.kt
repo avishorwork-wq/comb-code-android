@@ -86,7 +86,7 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
         slot = if (sp != null && sp.ready) sp else build()   // the warm spare takes over at once; otherwise a fresh engine (about 1.2 s)
         Log.i("ENGINE", "restart, spare used=${sp != null && sp.ready}")
         main.post { parent.removeView(old.web); old.web.destroy(); cbs.forEach { it(Result(false, "Read stopped: engine restarted", 0)) } }
-        main.postDelayed({ if (spare == null && slot.ready) spare = build() }, 800)
+        main.postDelayed({ if (spare == null && slot.ready) spare = build() }, 200)
     }
 
     private inner class Bridge {
@@ -126,7 +126,7 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
         // watchdog: a frame that does not read within maxMs is stopped inside the reader, so the next frame is never stuck behind it
         if (maxMs > 0) main.postDelayed({
             if (synchronized(pending) { pending.containsKey(id) }) {
-                abort(); Log.i("ENGINE", "slow frame $id aborted")
+                restart(); Log.i("ENGINE", "slow frame $id: warm spare engine took over")
                 // the reader normally answers within a few ms of the abort; only if it stays silent is the whole engine replaced
                 main.postDelayed({ if (synchronized(pending) { pending.containsKey(id) }) { restart(); Log.i("ENGINE", "frame $id: abort not answered, engine restarted") } }, 400)
             }
