@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euxo pipefail
+if [ -f play.flag ]; then bash ci-play.sh; exit 0; fi
 if [ -f widget.flag ]; then bash ci-widget.sh; exit 0; fi
 if [ -f trackonly.flag ]; then
   PKG=app.combcode.scanner

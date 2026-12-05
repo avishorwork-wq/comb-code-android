@@ -104,6 +104,7 @@ private fun decodedBytes(json: String): ByteArray? = try {
 @Composable
 fun App() {
     var tab by remember { mutableStateOf(0) }
+    androidx.activity.compose.BackHandler(enabled = tab == 1) { tab = 0 }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
