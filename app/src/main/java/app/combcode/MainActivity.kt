@@ -389,6 +389,38 @@ fun ScanScreen() {
                 drawCircle(torchDot, w * .06f, Offset(w * .5f, h * .62f))
             }
         }
+        val ctxP = LocalContext.current
+        val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            val eng = engineRef[0]
+            if (uri != null && eng != null) Thread {
+                val ui = android.os.Handler(android.os.Looper.getMainLooper())
+                val bmp = try { decodePhoto(ctxP, uri) } catch (e: Throwable) { null }
+                if (bmp == null) { ui.post { android.widget.Toast.makeText(ctxP, "Could not open that photo", android.widget.Toast.LENGTH_SHORT).show() }; return@Thread }
+                var w = 0; while (!eng.ready && w < 100) { Thread.sleep(50); w++ }
+                while (!busy.compareAndSet(false, true)) Thread.sleep(30)
+                ui.post {
+                    eng.decode(bmp, ScanPolicy.FULL_BUDGET_MS) { r ->
+                        busy.set(false)
+                        if (r.ok) { result = r.json; status = "Read in ${r.ms} ms" }
+                        else android.widget.Toast.makeText(ctxP, "No Comb Code found in that photo", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }.start()
+        }
+        Box(
+            Modifier.align(Alignment.TopStart).statusBarsPadding().padding(16.dp).testTag("gallery").size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                .background(Color(0x66000000)).border(1.dp, Color(0x26FFFFFF), androidx.compose.foundation.shape.CircleShape)
+                .clickable { haptic0.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); picker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(Modifier.size(22.dp)) {
+                val w = size.width; val h = size.height
+                drawRoundRect(Color.White, Offset(w * .04f, h * .12f), androidx.compose.ui.geometry.Size(w * .92f, h * .76f), androidx.compose.ui.geometry.CornerRadius(w * .14f), style = androidx.compose.ui.graphics.drawscope.Stroke(w * .1f))
+                val m = androidx.compose.ui.graphics.Path().apply { moveTo(w * .14f, h * .78f); lineTo(w * .4f, h * .46f); lineTo(w * .58f, h * .66f); lineTo(w * .7f, h * .54f); lineTo(w * .88f, h * .78f); close() }
+                drawPath(m, Color.White)
+                drawCircle(Color.White, w * .08f, Offset(w * .7f, h * .3f))
+            }
+        }
         val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
         val ctxS = LocalContext.current
         val wifiLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
@@ -777,4 +809,17 @@ object CodeExport {
             ctx.startActivity(android.content.Intent.createChooser(i, null))
         } catch (e: Exception) { android.widget.Toast.makeText(ctx, "Could not share the image", android.widget.Toast.LENGTH_SHORT).show() }
     }
+}
+
+/** Opens a picked photo for the reader: upright, at most 2400 px on the long side. */
+private fun decodePhoto(ctx: android.content.Context, uri: android.net.Uri): Bitmap? {
+    val cr = ctx.contentResolver
+    val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    cr.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, o) }
+    var k = 1; while (maxOf(o.outWidth, o.outHeight) / (k * 2) >= 2400) k *= 2
+    val d = android.graphics.BitmapFactory.Options().apply { inSampleSize = k; inPreferredConfig = Bitmap.Config.ARGB_8888 }
+    var b = cr.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, d) } ?: return null
+    val rot = try { cr.openInputStream(uri)?.use { androidx.exifinterface.media.ExifInterface(it).rotationDegrees } ?: 0 } catch (e: Throwable) { 0 }
+    if (rot != 0) { val m = android.graphics.Matrix().apply { postRotate(rot.toFloat()) }; b = Bitmap.createBitmap(b, 0, 0, b.width, b.height, m, false) }
+    return b
 }
