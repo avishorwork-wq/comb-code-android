@@ -758,7 +758,8 @@ fun CreateScreen() {
             bmp = Bitmap.createBitmap(r, 2, w, w, h, Bitmap.Config.ARGB_8888)
         }
     }
-    Column(Modifier.fillMaxSize().statusBarsPadding().imePadding().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 22.dp, end = 22.dp, top = 18.dp, bottom = 120.dp)) {
+    val focusMgr = androidx.compose.ui.platform.LocalFocusManager.current
+    Column(Modifier.fillMaxSize().statusBarsPadding().imePadding().pointerInput(Unit) { androidx.compose.foundation.gestures.detectTapGestures { focusMgr.clearFocus() } }.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 22.dp, end = 22.dp, top = 18.dp, bottom = 120.dp)) {
         Text("Create", fontSize = 36.sp, fontWeight = FontWeight.Bold, color = P.text, letterSpacing = (-0.5).sp)
         Spacer(Modifier.height(4.dp))
         Text("Turn any text or link into a Comb Code.", fontSize = 15.sp, color = P.sub)
