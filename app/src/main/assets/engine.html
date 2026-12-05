@@ -478,7 +478,19 @@ const out=new Uint8ClampedArray(w*h*4);
 for(let y=0;y<h;y++){const fy=Math.min(hh-1.001,Math.max(0,(y-.5)/2)),y0=fy|0,ty=fy-y0;for(let x=0;x<w;x++){const fx=Math.min(hw-1.001,Math.max(0,(x-.5)/2)),x0=fx|0,tx=fx-x0,i=y0*hw+x0,o=(y*w+x)*4;
 for(let c=0;c<3;c++){const L=lo[c],H=hi[c];const l=(L[i]*(1-tx)+L[i+1]*tx)*(1-ty)+(L[i+hw]*(1-tx)+L[i+hw+1]*tx)*ty,hgh=(H[i]*(1-tx)+H[i+1]*tx)*(1-ty)+(H[i+hw]*(1-tx)+H[i+hw+1]*tx)*ty;out[o+c]=(d[o+c]-l)/Math.max(hgh-l,25)*255}out[o+3]=255}}
 return new ImageData(out,w,h)}
-window.__pres.gln=img=>glNorm(img);
+function glNormFast(img){if(!budget(img))return null;const w=img.width,h=img.height,d=img.data,hw=w>>1,hh=h>>1,n=hw*hh,K=10;
+const ch=[0,1,2].map(c=>{const a=new Float32Array(n);for(let y=0;y<hh;y++)for(let x=0;x<hw;x++){const o=((2*y)*w+2*x)*4+c;a[y*hw+x]=(d[o]+d[o+4]+d[o+w*4]+d[o+w*4+4])/4}return a});
+function sepMin(a){const t=new Float32Array(n),r=new Float32Array(n);for(let y=0;y<hh;y++){const row=y*hw;for(let x=0;x<hw;x++){const j0=x-K<0?0:x-K,j1=x+K>hw-1?hw-1:x+K;let v=1e9;for(let j=j0;j<=j1;j++){const q=a[row+j];v=v<q?v:q}t[row+x]=v}}for(let y=0;y<hh;y++){const j0=y-K<0?0:y-K,j1=y+K>hh-1?hh-1:y+K;for(let x=0;x<hw;x++){let v=1e9;for(let j=j0;j<=j1;j++){const q=t[j*hw+x];v=v<q?v:q}r[y*hw+x]=v}}return r}
+function sepMax(a){const t=new Float32Array(n),r=new Float32Array(n);for(let y=0;y<hh;y++){const row=y*hw;for(let x=0;x<hw;x++){const j0=x-K<0?0:x-K,j1=x+K>hw-1?hw-1:x+K;let v=-1e9;for(let j=j0;j<=j1;j++){const q=a[row+j];v=v>q?v:q}t[row+x]=v}}for(let y=0;y<hh;y++){const j0=y-K<0?0:y-K,j1=y+K>hh-1?hh-1:y+K;for(let x=0;x<hw;x++){let v=-1e9;for(let j=j0;j<=j1;j++){const q=t[j*hw+x];v=v>q?v:q}r[y*hw+x]=v}}return r}
+const SG=7,R=Math.ceil(SG*2),kk=new Float32Array(2*R+1);{let ks=0;for(let i=-R;i<=R;i++){kk[i+R]=Math.exp(-i*i/(2*SG*SG));ks+=kk[i+R]}}
+const wtX=new Float64Array(hw),wtY=new Float64Array(hh);for(let x=0;x<hw;x++){let wt=0;for(let j=-R;j<=R;j++){const xx=x+j;if(xx<0||xx>=hw)continue;wt+=kk[j+R]}wtX[x]=wt}for(let y=0;y<hh;y++){let wt=0;for(let j=-R;j<=R;j++){const yy=y+j;if(yy<0||yy>=hh)continue;wt+=kk[j+R]}wtY[y]=wt}
+function blur(a){const t=new Float32Array(n),r=new Float32Array(n);for(let y=0;y<hh;y++){const row=y*hw;for(let x=0;x<hw;x++){const j0=x-R<0?-x:-R,j1=x+R>hw-1?hw-1-x:R;let v=0;for(let j=j0;j<=j1;j++)v+=a[row+x+j]*kk[j+R];t[row+x]=v/wtX[x]}}for(let y=0;y<hh;y++){const j0=y-R<0?-y:-R,j1=y+R>hh-1?hh-1-y:R,wy=wtY[y];for(let x=0;x<hw;x++){let v=0;for(let j=j0;j<=j1;j++)v+=t[(y+j)*hw+x]*kk[j+R];r[y*hw+x]=v/wy}}return r}
+const lo=ch.map(a=>blur(sepMin(a))),hi=ch.map(a=>blur(sepMax(a)));
+const out=new Uint8ClampedArray(w*h*4);
+for(let y=0;y<h;y++){const fy=Math.min(hh-1.001,Math.max(0,(y-.5)/2)),y0=fy|0,ty=fy-y0;for(let x=0;x<w;x++){const fx=Math.min(hw-1.001,Math.max(0,(x-.5)/2)),x0=fx|0,tx=fx-x0,i=y0*hw+x0,o=(y*w+x)*4;
+for(let c=0;c<3;c++){const L=lo[c],H=hi[c];const l=(L[i]*(1-tx)+L[i+1]*tx)*(1-ty)+(L[i+hw]*(1-tx)+L[i+hw+1]*tx)*ty,hgh=(H[i]*(1-tx)+H[i+1]*tx)*(1-ty)+(H[i+hw]*(1-tx)+H[i+hw+1]*tx)*ty;out[o+c]=(d[o+c]-l)/Math.max(hgh-l,25)*255}out[o+3]=255}}
+return new ImageData(out,w,h)}
+window.__pres.gln_orig=glNorm;window.__pres.gln_fast=glNormFast;window.__pres.gln=img=>window.__glFast!==false?glNormFast(img):glNorm(img);
 window.__pres.mlg19=img=>mlg(img,19);window.__pres.mlg31=img=>mlg(img,31);
 window.__pres.mlw9=img=>mlw(img,9,.003);
 window.__pres.mlb19=img=>mlb(img,19,8);window.__pres.mlb31=img=>mlb(img,31,8);window.__pres.mlb9=img=>mlb(img,9,8);
