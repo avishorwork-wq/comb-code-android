@@ -62,7 +62,7 @@ class NegTest {
     fun policyBudgets() {
         org.junit.Assert.assertEquals(ScanPolicy.FULL_BUDGET_MS, ScanPolicy.budget(true, true))
         org.junit.Assert.assertEquals(ScanPolicy.FULL_BUDGET_MS, ScanPolicy.budget(true, false))
-        org.junit.Assert.assertEquals(ScanPolicy.FULL_BUDGET_MS, ScanPolicy.budget(false, true))
+        org.junit.Assert.assertEquals(ScanPolicy.BOXED_BUDGET_MS, ScanPolicy.budget(false, true))
         org.junit.Assert.assertEquals(ScanPolicy.BLIND_BUDGET_MS, ScanPolicy.budget(false, false))
         android.util.Log.i("PARITYX", "{\"kind\":\"policy\",\"full\":" + ScanPolicy.FULL_BUDGET_MS + ",\"blind\":" + ScanPolicy.BLIND_BUDGET_MS + "}")
     }

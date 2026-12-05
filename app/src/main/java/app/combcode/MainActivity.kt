@@ -101,13 +101,14 @@ private fun decodedBytes(json: String): ByteArray? = try {
     if (arr != null) ByteArray(arr.length()) { arr.getInt(it).toByte() } else null
 } catch (e: Exception) { null }
 
-/** Per-frame decode budgets. A boxed code gets the full budget; a frame the locator cannot box (usually no code) gets the shorter one so the next frame is never stuck behind it.
- *  Switches: 6000 = always full (no lost reads, slow rejection of textured no-code frames); 1000 = fastest rejection; 1800 = default middle ground. */
+/** Per-frame decode budgets, so a frame with no code never holds the stream for long. A read in progress is aborted at its budget (the engine stays; only the reader's worker is replaced).
+ *  STEADY: a code was boxed in the last 400 ms, keep the full budget. BOXED: the locator boxed something (could be a code or texture). BLIND: the locator found nothing. */
 object ScanPolicy {
     const val FULL_BUDGET_MS = 6000L
-    const val BLIND_BUDGET_MS = 1800L
+    const val BOXED_BUDGET_MS = 2500L
+    const val BLIND_BUDGET_MS = 1000L
     /** steady: a code was boxed in the last 400 ms. boxed: the locator gave a box for this frame. */
-    fun budget(steady: Boolean, boxed: Boolean): Long = if (steady || boxed) FULL_BUDGET_MS else BLIND_BUDGET_MS
+    fun budget(steady: Boolean, boxed: Boolean): Long = if (steady) FULL_BUDGET_MS else if (boxed) BOXED_BUDGET_MS else BLIND_BUDGET_MS
 }
 
 @Composable
