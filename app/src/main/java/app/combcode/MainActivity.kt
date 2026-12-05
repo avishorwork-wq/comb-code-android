@@ -149,21 +149,21 @@ fun UpdateArt(modifier: Modifier = Modifier) {
     if (id != 0) androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(id), null, modifier)
 }
 
-/** Pill button whose background is a texture of the logo hexagons, softened so the label stays readable. */
+/** Pill button whose background is a seamless honeycomb in the logo colours; the label sits on a white chip. */
 @Composable
 fun HexButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(modifier.height(52.dp).clip(RoundedCornerShape(50)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Canvas(Modifier.matchParentSize()) {
-            val r = 13.dp.toPx(); val w = Math.sqrt(3.0).toFloat() * r
-            var row = 0; var y = r
-            while (y < size.height + r) {
-                var x = if (row % 2 == 1) w / 2 else 0f; var i = 0
-                while (x < size.width + w) { drawPath(hexPath(x, y, r - 1.2f), HexCols[(i * 2 + row * 3 + i / 3) % 6]); x += w; i++ }
+            val r = 12.dp.toPx(); val w = Math.sqrt(3.0).toFloat() * r
+            var row = 0; var y = -r
+            while (y < size.height + 2 * r) {
+                var x = if (row % 2 == 1) -w / 2 else -w; var i = 0
+                while (x < size.width + w) { drawPath(hexPath(x, y, r + 0.15f), HexCols[(i + row * 2) % 6]); x += w; i++ }
                 y += 1.5f * r; row++
             }
-            drawRect(Color.White.copy(alpha = 0.72f))
         }
-        Text(label, color = Color(0xFF111114), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+        Text(label, color = Color(0xFF111114), fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+            modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White).padding(horizontal = 22.dp, vertical = 8.dp))
     }
 }
 
