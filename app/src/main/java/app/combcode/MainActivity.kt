@@ -176,9 +176,9 @@ fun HexButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit)
         }
         if (dark) Canvas(Modifier.matchParentSize()) {
             val h = size.height; val sw = 1.5.dp.toPx()
-            for (i in 0 until 10) {
-                val a = 0.34f * (1f - i / 10f) * (1f - i / 10f)
-                val inset = i * sw + sw / 2; val oy = i * 0.5.dp.toPx()
+            for (i in 0 until 12) {
+                val a = 0.13f * (1f - i / 12f) * (1f - i / 12f)
+                val inset = i * sw + sw / 2; val oy = i * 0.3.dp.toPx()
                 drawRoundRect(Color.Black.copy(alpha = a), topLeft = androidx.compose.ui.geometry.Offset(inset, inset + oy),
                     size = androidx.compose.ui.geometry.Size(size.width - 2 * inset, h - 2 * inset),
                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(maxOf(0f, h / 2 - inset)), style = androidx.compose.ui.graphics.drawscope.Stroke(sw))
