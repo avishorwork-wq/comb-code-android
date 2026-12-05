@@ -554,7 +554,7 @@ fun quadOf(json: String, fw: Int, fh: Int): FloatArray? = try {
 @Composable
 fun Reticle(locked: Boolean, box: FloatArray?, quad: FloatArray?, bad: Boolean = false) {
     val inf = rememberInfiniteTransition(label = "r")
-    val ph by inf.animateFloat(0f, (2 * Math.PI).toFloat(), infiniteRepeatable(tween(9000, easing = LinearEasing)), label = "ph")
+    val ph by inf.animateFloat(0f, (2 * Math.PI).toFloat(), infiniteRepeatable(tween(16000, easing = LinearEasing)), label = "ph")
     var vw by remember { mutableStateOf(0f) }; var vh by remember { mutableStateOf(0f) }
     val tracked = box != null || quad != null
     val t = FloatArray(8)
