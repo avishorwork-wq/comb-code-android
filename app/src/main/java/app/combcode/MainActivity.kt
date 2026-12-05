@@ -75,8 +75,8 @@ class MainActivity : ComponentActivity() {
             updater.appUpdateInfo.addOnSuccessListener { info ->
                 val pending = info.updateAvailability() == com.google.android.play.core.install.model.UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS
                 val newer = info.updateAvailability() == com.google.android.play.core.install.model.UpdateAvailability.UPDATE_AVAILABLE
-                if ((pending || (newer && info.updatePriority() >= 4)) && info.isUpdateTypeAllowed(com.google.android.play.core.appupdate.AppUpdateType.IMMEDIATE)) try {
-                    updater.startUpdateFlowForResult(info, updateLauncher, com.google.android.play.core.appupdate.AppUpdateOptions.newBuilder(com.google.android.play.core.appupdate.AppUpdateType.IMMEDIATE).build())
+                if ((pending || (newer && info.updatePriority() >= 4)) && info.isUpdateTypeAllowed(com.google.android.play.core.install.model.AppUpdateType.IMMEDIATE)) try {
+                    updater.startUpdateFlowForResult(info, updateLauncher, com.google.android.play.core.appupdate.AppUpdateOptions.newBuilder(com.google.android.play.core.install.model.AppUpdateType.IMMEDIATE).build())
                 } catch (_: Throwable) {}
             }.addOnFailureListener { }
         } catch (_: Throwable) {}
