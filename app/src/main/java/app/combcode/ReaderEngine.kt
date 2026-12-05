@@ -122,7 +122,7 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
           const res=await AsyncPrismReader.read(img);
           Android.done($id,JSON.stringify(res,(k,v)=>(v instanceof Uint8Array||v instanceof Uint8ClampedArray)?Array.from(v):v),true);
         }catch(e){Android.done($id,String(e&&e.message||e),false)}})()"""
-        main.post { web.evaluateJavascript(js, null) }
+        main.postDelayed({ web.evaluateJavascript(js, null) }, maxOf(0L, settleUntil - System.currentTimeMillis()))   // after an abort the reader needs its short unwind first
         // watchdog: a frame that does not read within maxMs is stopped inside the reader, so the next frame is never stuck behind it
         if (maxMs > 0) main.postDelayed({
             if (synchronized(pending) { pending.containsKey(id) }) {
@@ -134,7 +134,9 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
     }
 
     /** Stops the read in flight without replacing the engine: ends the reader's worker and trips its time cap so every further attempt of this frame fails at once. The reader's read-state flags are cleared 120 ms later (the aborted attempt has unwound by then) and a fresh worker is warmed. */
+    @Volatile private var settleUntil = 0L
     fun abort() {
+        settleUntil = System.currentTimeMillis() + 150
         main.post { web.evaluateJavascript("if(window.__overallCap147){window.__overallCap147=1;try{PrismBoundedWorker.stop()}catch(e){}};setTimeout(function(){window.__overallCap147=0;window.__reentry=false;try{PrismBoundedWorker.warm()}catch(e){}},120)", null) }
     }
 
