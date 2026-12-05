@@ -126,7 +126,7 @@ fun PasswordSheet(locked: Reading.Locked, issuers: List<Issuers.Issuer>, onOpen:
             val ubg by animateColorAsState(if (pw.isEmpty() && !busy) P.btn else if (P.dark) Accent else LightAccent, tween(200), label = "ubg")
             Box(Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(50)).background(ubg).clickable(enabled = !busy) { submit() }.testTag("pw_unlock"), contentAlignment = Alignment.Center) {
                 if (busy) Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(20.dp), color = Color.Black, strokeWidth = 2.5.dp); Spacer(Modifier.width(10.dp)); Text("Unlocking", color = Color.Black, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
-                else Text("Unlock", color = if (pw.isEmpty()) P.sub2 else Color.Black, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                else Text("Unlock", color = if (pw.isEmpty()) P.sub2 else Color.Black, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             }
         }
     }
