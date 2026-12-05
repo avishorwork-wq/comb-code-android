@@ -21,6 +21,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -152,18 +153,19 @@ fun UpdateArt(modifier: Modifier = Modifier) {
 /** Pill button whose background is a seamless honeycomb in the logo colours; the label sits on a white chip. */
 @Composable
 fun HexButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val dark = LocalPal.current.bg.luminance() < 0.5f
+    val cols = remember(dark) { HexCols.map { if (dark) androidx.compose.ui.graphics.lerp(it, Color.White, 0.55f) else androidx.compose.ui.graphics.lerp(it, Color.Black, 0.45f) } }
     Box(modifier.height(52.dp).clip(RoundedCornerShape(50)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Canvas(Modifier.matchParentSize()) {
             val r = 12.dp.toPx(); val w = Math.sqrt(3.0).toFloat() * r
             var row = 0; var y = -r
             while (y < size.height + 2 * r) {
                 var x = if (row % 2 == 1) -w / 2 else -w; var i = 0
-                while (x < size.width + w) { drawPath(hexPath(x, y, r + 0.15f), HexCols[(i + row * 2) % 6]); x += w; i++ }
+                while (x < size.width + w) { drawPath(hexPath(x, y, r + 0.15f), cols[(i + row * 2) % 6]); x += w; i++ }
                 y += 1.5f * r; row++
             }
         }
-        Text(label, color = Color(0xFF111114), fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
-            modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White).padding(horizontal = 22.dp, vertical = 8.dp))
+        Text(label, color = if (dark) Color.Black else Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
     }
 }
 
