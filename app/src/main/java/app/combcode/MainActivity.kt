@@ -241,8 +241,9 @@ fun App() {
 @Composable
 fun PillButton(label: String, primary: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val P = LocalPal.current
-    Box(modifier.clip(RoundedCornerShape(50)).background(if (primary) Accent else P.btn).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 14.dp), contentAlignment = Alignment.Center) {
-        Text(label, color = if (primary) Color.Black else P.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+    val primaryBg = if (P.dark) Accent else Color(0xFF2F5BFF)
+    Box(modifier.clip(RoundedCornerShape(50)).background(if (primary) primaryBg else P.btn).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 14.dp), contentAlignment = Alignment.Center) {
+        Text(label, color = if (primary) (if (P.dark) Color.Black else Color.White) else P.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 }
 
