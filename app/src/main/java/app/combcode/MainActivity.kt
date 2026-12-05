@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -155,7 +157,11 @@ fun UpdateArt(modifier: Modifier = Modifier) {
 fun HexButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val dark = LocalPal.current.bg.luminance() < 0.5f
     val cols = remember(dark) { HexCols.map { if (dark) androidx.compose.ui.graphics.lerp(it, Color.White, 0.55f) else androidx.compose.ui.graphics.lerp(it, Color.Black, 0.45f) } }
-    Box(modifier.height(52.dp).clip(RoundedCornerShape(50)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    val pressColor = if (dark) Color.Black else Color.White
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.95f else 1f, tween(140), label = "press")
+    Box(modifier.graphicsLayer { scaleX = scale; scaleY = scale }.shadow(10.dp, RoundedCornerShape(50), clip = false, ambientColor = Color.Black.copy(alpha = 0.3f), spotColor = Color.Black.copy(alpha = 0.3f)).height(52.dp).clip(RoundedCornerShape(50)).clickable(interactionSource = interactionSource, indication = androidx.compose.material3.rememberRipple(bounded = true, color = pressColor), onClick = onClick), contentAlignment = Alignment.Center) {
         Canvas(Modifier.matchParentSize()) {
             val r = 12.dp.toPx(); val w = Math.sqrt(3.0).toFloat() * r
             var row = 0; var y = -r
