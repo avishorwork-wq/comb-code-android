@@ -19,16 +19,8 @@ shots() { # $1 = prefix
   python3 ui.py text "Lock with password"; for i in 1 2 3 4 5; do adb exec-out screencap -p > out/$1_toggle_$i.png; done
   python3 ui.py text "Black"; sleep 1; adb exec-out screencap -p > out/$1_create_bw.png
 }
-adb shell cmd uimode night no; sleep 2
-shots light
-adb shell cmd uimode night yes; sleep 3
-shots dark
-adb shell cmd uimode night no; sleep 2
-# card slide frames
-adb shell am force-stop $PKG; adb shell am start -n $PKG/app.combcode.MainActivity --es demo_result "https://getcombcode.github.io/"; sleep 1
-for i in 1 2 3 4 5 6; do adb exec-out screencap -p > out/card_in_$i.png; done
 # widget on the home screen
-adb shell input keyevent KEYCODE_HOME; sleep 2
+adb shell am force-stop $PKG; adb shell input keyevent KEYCODE_HOME; sleep 2
 adb shell am start -n $PKG/app.combcode.MainActivity --ez pin_widget true; sleep 4
 adb exec-out screencap -p > out/pin_dialog.png
 python3 ui.py text "add to home|add automatically|^add$"; sleep 3
