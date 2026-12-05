@@ -102,13 +102,14 @@ private object CoverLogo {
                 ll.gravity = android.view.Gravity.CENTER
                 ll.setBackgroundColor(if (night) android.graphics.Color.rgb(18, 18, 18) else android.graphics.Color.WHITE)
                 val iv = android.widget.ImageView(c)
-                iv.setImageResource(R.drawable.ic_fg)
+                iv.setImageResource(if (night) R.drawable.ic_fg_dark else R.drawable.ic_fg)
                 iv.adjustViewBounds = true
                 iv.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
                 val m = (48 * c.resources.displayMetrics.density).toInt()
                 val ilp = android.widget.LinearLayout.LayoutParams(
-                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
-                ilp.setMargins(m, m, m, m / 2)
+                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT)
+                ilp.setMargins(m, 0, m, 0)
                 ll.addView(iv, ilp)
                 val tv = android.widget.TextView(c)
                 tv.text = "Comb Code"
@@ -119,7 +120,7 @@ private object CoverLogo {
                 val tlp = android.widget.LinearLayout.LayoutParams(
                     android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
                     android.widget.LinearLayout.LayoutParams.WRAP_CONTENT)
-                tlp.setMargins(m, 0, m, m)
+                tlp.setMargins(m, m / 3, m, 0)
                 ll.addView(tv, tlp)
                 p.setContentView(ll)
                 p.show()
