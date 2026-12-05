@@ -174,7 +174,7 @@ fun HexButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit)
                 y += 1.5f * r; row++
             }
         }
-        Text(label, color = if (dark) Color.Black else Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+        Text(label, color = if (dark) Color.Black else Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
     }
 }
 
@@ -245,7 +245,7 @@ fun PillButton(label: String, primary: Boolean = false, modifier: Modifier = Mod
     val P = LocalPal.current
     val primaryBg = if (P.dark) Accent else LightAccent
     Box(modifier.clip(RoundedCornerShape(50)).background(if (primary) primaryBg else P.btn).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 14.dp), contentAlignment = Alignment.Center) {
-        Text(label, color = if (primary) Color(0xFF101828) else P.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        Text(label, color = if (primary) Color(0xFF101828) else P.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 }
 
