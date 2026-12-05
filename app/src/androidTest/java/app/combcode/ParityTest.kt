@@ -83,7 +83,7 @@ class ParityTest {
             if (stopped) { cut++; val t1 = System.currentTimeMillis(); while (engine?.ready != true && System.currentTimeMillis() - t1 < 20000) Thread.sleep(50) }
             n++; if (expRead) exp++; if (got) read++
             if (got && !match) wrong++
-            android.util.Log.i("PARITYB", JSONObject().put("scene", k).put("expect_read", expRead).put("read", got).put("match", match).put("gate_null", gb == null).put("gate_ms", gms).put("cut", stopped).put("ms", total).toString())
+            android.util.Log.i("PARITYB", JSONObject().put("scene", k).put("expect_read", expRead).put("read", got).put("match", match).put("gate_null", gb == null).put("gate_ms", gms).put("cut", stopped).put("ms", total).put("z", LatticeGate.score(bmp).toDouble()).toString())
         }
         android.util.Log.i("PARITYB_SUMMARY", JSONObject().put("scenes", n).put("expected_reads", exp).put("reads", read).put("wrong", wrong).put("gate_null", gateNull).put("cut", cut).toString())
     }
