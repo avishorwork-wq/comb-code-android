@@ -290,7 +290,7 @@ fun ScanScreen() {
                     b.setCaptureRequestOption(android.hardware.camera2.CaptureRequest.CONTROL_AWB_MODE, android.hardware.camera2.CaptureRequest.CONTROL_AWB_MODE_AUTO)
                     b.setCaptureRequestOption(android.hardware.camera2.CaptureRequest.NOISE_REDUCTION_MODE, android.hardware.camera2.CaptureRequest.NOISE_REDUCTION_MODE_FAST)
                 }
-                val pb = Preview.Builder(); opts(androidx.camera.camera2.interop.Camera2Interop.Extender(pb))
+                val pb = Preview.Builder().setResolutionSelector(ResolutionSelector.Builder().setAspectRatioStrategy(androidx.camera.core.resolutionselector.AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY).setResolutionStrategy(ResolutionStrategy(Size(1440, 1080), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build()); opts(androidx.camera.camera2.interop.Camera2Interop.Extender(pb))
                 val prev = pb.build().also { it.setSurfaceProvider(pv.surfaceProvider) }
                 val ab = ImageAnalysis.Builder(); opts(androidx.camera.camera2.interop.Camera2Interop.Extender(ab))
                 val ana = ab
