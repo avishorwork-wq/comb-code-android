@@ -174,7 +174,7 @@ fun HexButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit)
                 y += 1.5f * r; row++
             }
         }
-        Text(label, color = if (dark) Color.Black else Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        Text(label, color = if (dark) Color.Black else Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
     }
 }
 
