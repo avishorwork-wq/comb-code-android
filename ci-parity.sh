@@ -36,12 +36,13 @@ adb shell "run-as $PKG ls files/ts | head -5"
 adb logcat -c
 CLS=app.combcode.ParityTest,app.combcode.SmokeTest
 [ -f bonly.flag ] && CLS=app.combcode.ParityTest#scenesProd
+[ -f neg.flag ] && CLS=app.combcode.NegTest#negLatency
 [ -f gate.flag ] && CLS=app.combcode.ParityTest#scenesNoGate,app.combcode.ParityTest#scenesProd,app.combcode.ParityTest#scenesNoGate2,app.combcode.ParityTest#scenesProd2
 set +e
 gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace -Pandroid.testInstrumentationRunnerArguments.class="$CLS"
 set -e
 mkdir -p out
-adb logcat -d -s PARITY:I PARITY_SUMMARY:I PARITYB:I PARITYB_SUMMARY:I PARITYN:I PARITYN_SUMMARY:I PARITYC:I PARITYC_SUMMARY:I PARITYB2:I PARITYB2_SUMMARY:I PARITYN2:I PARITYN2_SUMMARY:I > out/parity.log || true
+adb logcat -d -s PARITY:I PARITY_SUMMARY:I PARITYB:I PARITYB_SUMMARY:I PARITYN:I PARITYN_SUMMARY:I PARITYC:I PARITYC_SUMMARY:I PARITYX:I PARITYX_SUMMARY:I PARITYB2:I PARITYB2_SUMMARY:I PARITYN2:I PARITYN2_SUMMARY:I > out/parity.log || true
 adb logcat -d -s chromium:E AndroidRuntime:E CameraX:W Camera2CameraImpl:W > out/chromium.log || true
 tail -3 out/parity.log
 exit 0
