@@ -37,6 +37,7 @@ adb logcat -c
 CLS=app.combcode.ParityTest,app.combcode.SmokeTest
 [ -f bonly.flag ] && CLS=app.combcode.ParityTest#scenesProd
 [ -f neg.flag ] && CLS=app.combcode.NegTest#negLatency,app.combcode.NegTest#policyBudgets
+[ -f stream.flag ] && CLS=app.combcode.NegTest#streamReject
 [ -f gate.flag ] && CLS=app.combcode.ParityTest#scenesNoGate,app.combcode.ParityTest#scenesProd,app.combcode.ParityTest#scenesNoGate2,app.combcode.ParityTest#scenesProd2
 set +e
 gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace -Pandroid.testInstrumentationRunnerArguments.class="$CLS"

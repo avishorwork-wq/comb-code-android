@@ -109,4 +109,51 @@ class NegTest {
         }
         android.util.Log.i("PARITYX_SUMMARY", "latency done")
     }
+
+    /** Time-to-reject on code-free frames through the production budgets (abort, no engine restart), time-to-read of a real code right after each reject, and main-thread frame pacing while this runs. Emulator only. */
+    @Test fun streamReject() {
+        var engine: ReaderEngine? = null
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val sc = ActivityScenario.launch(MainActivity::class.java)
+        sc.onActivity { a -> engine = ReaderEngine(a, a.findViewById<ViewGroup>(android.R.id.content)) }
+        val t0 = System.currentTimeMillis()
+        while (engine?.ready != true && System.currentTimeMillis() - t0 < 60000) Thread.sleep(200)
+        Thread.sleep(3000)
+        val dir = File(ctx.filesDir, "ts")
+        val golden = JSONObject(File(dir, "golden.json").readText())
+        val key = golden.keys().asSequence().sorted().first { golden.getJSONObject(it).optBoolean("expect_read") && it.contains("bend1_1") }
+        val code = BitmapFactory.decodeFile(File(dir, if (key.startsWith("scenes/")) key else "scenes/$key").path, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 })!!
+        // frame pacing on the main thread: a continuous animation asks for a frame every vsync; gaps are what a user would see as jank
+        val deltas = java.util.Collections.synchronizedList(ArrayList<Long>())
+        val run = java.util.concurrent.atomic.AtomicBoolean(true)
+        val ch = arrayOfNulls<android.view.Choreographer>(1)
+        val cb = object : android.view.Choreographer.FrameCallback {
+            var last = 0L
+            override fun doFrame(ns: Long) { if (last != 0L) deltas.add((ns - last) / 1_000_000); last = ns; if (run.get()) ch[0]!!.postFrameCallback(this) }
+        }
+        sc.onActivity { ch[0] = android.view.Choreographer.getInstance(); ch[0]!!.postFrameCallback(cb) }
+        fun readCode(): Long {
+            var ms = -1L; val l = CountDownLatch(1); val s = System.currentTimeMillis()
+            engine!!.decode(code, ScanPolicy.FULL_BUDGET_MS) { r -> ms = if (r.ok) System.currentTimeMillis() - s else -2L; l.countDown() }
+            l.await(20, TimeUnit.SECONDS); return ms
+        }
+        readCode()
+        for ((n, bmp) in negatives()) {
+            if (CodeLike.flat(bmp)) continue
+            val s = System.currentTimeMillis(); var boxed = false
+            val l = CountDownLatch(1)
+            engine!!.locateGate(bmp) { gb -> boxed = gb != null; l.countDown() }
+            l.await(20, TimeUnit.SECONDS)
+            var ok = true; val d = CountDownLatch(1)
+            engine!!.decode(bmp, ScanPolicy.budget(false, boxed)) { r -> ok = r.ok; d.countDown() }
+            d.await(20, TimeUnit.SECONDS)
+            val reject = System.currentTimeMillis() - s
+            val rd = readCode()
+            android.util.Log.i("PARITYX", JSONObject().put("kind", "rej").put("scene", n).put("boxed", boxed).put("rejected", !ok).put("reject_ms", reject).put("next_read_ms", rd).toString())
+        }
+        run.set(false); Thread.sleep(100)
+        val a = ArrayList(deltas).sorted()
+        android.util.Log.i("PARITYX", JSONObject().put("kind", "pace").put("frames", a.size).put("max_ms", a.lastOrNull() ?: -1).put("p99_ms", if (a.isEmpty()) -1 else a[(a.size * 0.99).toInt().coerceAtMost(a.size - 1)]).put("over33", a.count { it > 33 }).put("over50", a.count { it > 50 }).put("over100", a.count { it > 100 }).toString())
+        android.util.Log.i("PARITYX_SUMMARY", "stream reject done")
+    }
 }

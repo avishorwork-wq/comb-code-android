@@ -124,7 +124,18 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
         }catch(e){Android.done($id,String(e&&e.message||e),false)}})()"""
         main.post { web.evaluateJavascript(js, null) }
         // watchdog: a frame that does not read within maxMs is stopped inside the reader, so the next frame is never stuck behind it
-        if (maxMs > 0) main.postDelayed({ if (synchronized(pending) { pending.containsKey(id) }) { restart(); Log.i("ENGINE", "slow frame $id cancelled by restart") } }, maxMs)
+        if (maxMs > 0) main.postDelayed({
+            if (synchronized(pending) { pending.containsKey(id) }) {
+                abort(); Log.i("ENGINE", "slow frame $id aborted")
+                // the reader normally answers within a few ms of the abort; only if it stays silent is the whole engine replaced
+                main.postDelayed({ if (synchronized(pending) { pending.containsKey(id) }) { restart(); Log.i("ENGINE", "frame $id: abort not answered, engine restarted") } }, 400)
+            }
+        }, maxMs)
+    }
+
+    /** Stops the read in flight without replacing the engine: ends the reader's worker and trips its time cap so every further attempt of this frame fails at once. A fresh worker is warmed right away. */
+    fun abort() {
+        main.post { web.evaluateJavascript("if(window.__overallCap147){window.__overallCap147=1;try{PrismBoundedWorker.stop()}catch(e){}};try{PrismBoundedWorker.warm()}catch(e){}", null) }
     }
 
     fun evalDebug(js: String, cb: (String) -> Unit) { main.post { web.evaluateJavascript(js) { cb(it ?: "null") } } }
