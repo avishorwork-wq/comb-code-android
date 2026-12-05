@@ -623,7 +623,7 @@ fun CreateScreen() {
         Spacer(Modifier.height(4.dp))
         Text("Turn any text or link into a Comb Code.", fontSize = 15.sp, color = P.sub)
         Spacer(Modifier.height(18.dp))
-        Box(Modifier.align(Alignment.CenterHorizontally).fillMaxWidth(0.62f).aspectRatio(1f).shadow(28.dp, RoundedCornerShape(32.dp), ambientColor = Accent.copy(alpha = 0.25f), spotColor = Accent.copy(alpha = 0.25f)).clip(RoundedCornerShape(32.dp)).background(Color.White), contentAlignment = Alignment.Center) {
+        Box(Modifier.align(Alignment.CenterHorizontally).fillMaxWidth(0.72f).aspectRatio(1f).shadow(24.dp, RoundedCornerShape(32.dp), ambientColor = Accent.copy(alpha = 0.25f), spotColor = Accent.copy(alpha = 0.25f)).clip(RoundedCornerShape(32.dp)).background(Color.White), contentAlignment = Alignment.Center) {
             Crossfade(targetState = bmp, animationSpec = tween(180), label = "codeimg") { b ->
             if (b != null) {
                 val img = b.asImageBitmap()
@@ -639,11 +639,12 @@ fun CreateScreen() {
         Spacer(Modifier.height(16.dp))
         Text("Scan it with any Comb Code reader", color = P.sub2, fontSize = 14.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
         Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(0.8f).align(Alignment.CenterHorizontally), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(0.72f).align(Alignment.CenterHorizontally), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PillButton("Save", primary = true, modifier = Modifier.weight(1f).testTag("create_save")) { bmp?.let { CodeExport.save(cx, it) } }
             PillButton("Share", modifier = Modifier.weight(1f).testTag("create_share")) { bmp?.let { CodeExport.share(cx, it) } }
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(28.dp))
+        SectionLabel("Content")
         SlideChips(Payloads.types.map { it.second }, Payloads.types.indexOfFirst { it.first == ctype }, Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).testTag("type_picker")) { ctype = Payloads.types[it].first }
         Spacer(Modifier.height(14.dp))
         androidx.compose.animation.AnimatedContent(targetState = ctype, transitionSpec = { (androidx.compose.animation.fadeIn(tween(220, delayMillis = 60)) + androidx.compose.animation.slideInVertically(tween(260, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))) { it / 12 }) togetherWith androidx.compose.animation.fadeOut(tween(120)) using androidx.compose.animation.SizeTransform(clip = false) { _, _ -> tween(260, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)) } }, label = "ctype") { ct -> Column {
@@ -666,13 +667,14 @@ fun CreateScreen() {
         val over = cap > 0 && nbytes > cap
         val cntC by animateColorAsState(if (over) P.bad else P.sub2, tween(240), label = "cnt")
         Text(effText.length.toString() + " characters, " + nbytes + " of " + cap + " bytes" + (if (over) ". Too long for one code. Shorten it or lower error correction." else ""), color = cntC, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp, start = 4.dp).animateContentSize(tween(240)).testTag("create_count"))
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(26.dp))
+        SectionLabel("Style")
         SlideChips(listOf("Color", "Black & white"), if (color) 0 else 1) { color = it == 0 }
-        Spacer(Modifier.height(10.dp))
-        Text("Error correction", color = P.sub, fontSize = 13.sp)
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(26.dp))
+        SectionLabel("Error correction")
         SlideChips(listOf("10%", "20%", "30%", "40%"), ecc) { ecc = it }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(26.dp))
+        SectionLabel("Security")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Seg("Lock with password", lockOn) { lockOn = !lockOn }; Seg("Sign", signOn) { signOn = !signOn }
         }
@@ -688,6 +690,11 @@ fun CreateScreen() {
         }
         androidx.compose.animation.AnimatedVisibility(signOn && keys != null) { if (keys != null) Text("Signed with this device's key  ${Secure.fingerprint(keys.second)}", color = P.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, start = 4.dp).testTag("create_fp")) }
     }
+}
+
+@Composable
+private fun SectionLabel(t: String) {
+    Text(t.uppercase(), color = LocalPal.current.sub2, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.9.sp, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
 }
 
 @Composable
