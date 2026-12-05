@@ -101,13 +101,14 @@ private fun decodedBytes(json: String): ByteArray? = try {
     if (arr != null) ByteArray(arr.length()) { arr.getInt(it).toByte() } else null
 } catch (e: Exception) { null }
 
-/** Per-frame decode budgets. A boxed code gets the full budget; a frame the locator cannot box (usually no code) gets the shorter one so the next frame is never stuck behind it.
- *  Switches: 6000 = always full (no lost reads, slow rejection of textured no-code frames); 1000 = fastest rejection; 1800 = default middle ground. */
+/** Per-frame decode budgets, so a frame with no code never holds the stream for long. A read in progress is aborted at its budget (the engine stays; only the reader's worker is replaced).
+ *  STEADY: a code was boxed in the last 400 ms, keep the full budget. BOXED: the locator boxed something (could be a code or texture). BLIND: the locator found nothing. */
 object ScanPolicy {
     const val FULL_BUDGET_MS = 6000L
-    const val BLIND_BUDGET_MS = 1800L
+    const val BOXED_BUDGET_MS = 2500L
+    const val BLIND_BUDGET_MS = 1000L
     /** steady: a code was boxed in the last 400 ms. boxed: the locator gave a box for this frame. */
-    fun budget(steady: Boolean, boxed: Boolean): Long = if (steady || boxed) FULL_BUDGET_MS else BLIND_BUDGET_MS
+    fun budget(steady: Boolean, boxed: Boolean): Long = if (steady) FULL_BUDGET_MS else if (boxed) BOXED_BUDGET_MS else BLIND_BUDGET_MS
 }
 
 @Composable
@@ -621,7 +622,23 @@ fun CreateScreen() {
         Text("Create", fontSize = 36.sp, fontWeight = FontWeight.Bold, color = P.text, letterSpacing = (-0.5).sp)
         Spacer(Modifier.height(4.dp))
         Text("Turn any text or link into a Comb Code.", fontSize = 15.sp, color = P.sub)
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(18.dp))
+        Box(Modifier.align(Alignment.CenterHorizontally).fillMaxWidth(0.62f).aspectRatio(1f).shadow(28.dp, RoundedCornerShape(32.dp), ambientColor = Accent.copy(alpha = 0.25f), spotColor = Accent.copy(alpha = 0.25f)).clip(RoundedCornerShape(32.dp)).background(Color.White), contentAlignment = Alignment.Center) {
+            Crossfade(targetState = bmp, animationSpec = tween(180), label = "codeimg") { b ->
+            if (b != null) {
+                val img = b.asImageBitmap()
+                Canvas(Modifier.fillMaxSize().padding(26.dp)) {
+                    val s = minOf(size.width / img.width, size.height / img.height)
+                    val w = img.width * s; val h = img.height * s
+                    drawImage(img, dstOffset = androidx.compose.ui.unit.IntOffset(((size.width - w) / 2).toInt(), ((size.height - h) / 2).toInt()),
+                        dstSize = androidx.compose.ui.unit.IntSize(w.toInt(), h.toInt()), filterQuality = FilterQuality.None)
+                }
+            } else Text(when { err == null -> ""; err!!.contains("large", true) -> "Too long for one code"; else -> err!! }, color = Color(0xFF6E6E73), fontSize = 16.sp, fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(24.dp))
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Text("Scan it with any Comb Code reader", color = P.sub2, fontSize = 14.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+        Spacer(Modifier.height(18.dp))
         SlideChips(Payloads.types.map { it.second }, Payloads.types.indexOfFirst { it.first == ctype }, Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).testTag("type_picker")) { ctype = Payloads.types[it].first }
         Spacer(Modifier.height(14.dp))
         androidx.compose.animation.AnimatedContent(targetState = ctype, transitionSpec = { (androidx.compose.animation.fadeIn(tween(220, delayMillis = 60)) + androidx.compose.animation.slideInVertically(tween(260, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))) { it / 12 }) togetherWith androidx.compose.animation.fadeOut(tween(120)) using androidx.compose.animation.SizeTransform(clip = false) { _, _ -> tween(260, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)) } }, label = "ctype") { ct -> Column {
@@ -665,22 +682,6 @@ fun CreateScreen() {
             }
         }
         androidx.compose.animation.AnimatedVisibility(signOn && keys != null) { if (keys != null) Text("Signed with this device's key  ${Secure.fingerprint(keys.second)}", color = P.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, start = 4.dp).testTag("create_fp")) }
-        Spacer(Modifier.height(22.dp))
-        Box(Modifier.align(Alignment.CenterHorizontally).fillMaxWidth(0.72f).aspectRatio(1f).shadow(28.dp, RoundedCornerShape(32.dp), ambientColor = Accent.copy(alpha = 0.25f), spotColor = Accent.copy(alpha = 0.25f)).clip(RoundedCornerShape(32.dp)).background(Color.White), contentAlignment = Alignment.Center) {
-            Crossfade(targetState = bmp, animationSpec = tween(180), label = "codeimg") { b ->
-            if (b != null) {
-                val img = b.asImageBitmap()
-                Canvas(Modifier.fillMaxSize().padding(26.dp)) {
-                    val s = minOf(size.width / img.width, size.height / img.height)
-                    val w = img.width * s; val h = img.height * s
-                    drawImage(img, dstOffset = androidx.compose.ui.unit.IntOffset(((size.width - w) / 2).toInt(), ((size.height - h) / 2).toInt()),
-                        dstSize = androidx.compose.ui.unit.IntSize(w.toInt(), h.toInt()), filterQuality = FilterQuality.None)
-                }
-            } else Text(when { err == null -> ""; err!!.contains("large", true) -> "Too long for one code"; else -> err!! }, color = Color(0xFF6E6E73), fontSize = 16.sp, fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(24.dp))
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-        Text("Scan it with any Comb Code reader", color = P.sub2, fontSize = 14.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
     }
 }
 
