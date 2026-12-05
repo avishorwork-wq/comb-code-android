@@ -134,17 +134,67 @@ object ScanPolicy {
     fun budget(steady: Boolean, boxed: Boolean): Long = if (steady) FULL_BUDGET_MS else if (boxed) BOXED_BUDGET_MS else BLIND_BUDGET_MS
 }
 
+private val HexCols = listOf(Color(0xFF2F5BFF), Color(0xFFF5C518), Color(0xFF00B8D9), Color(0xFF2EB55F), Color(0xFFF77F00), Color(0xFF1D1D1F))
+
+private fun hexPath(cx: Float, cy: Float, r: Float): androidx.compose.ui.graphics.Path = androidx.compose.ui.graphics.Path().apply {
+    for (k in 0..5) { val a = Math.toRadians((60 * k - 90).toDouble()); val x = cx + r * Math.cos(a).toFloat(); val y = cy + r * Math.sin(a).toFloat(); if (k == 0) moveTo(x, y) else lineTo(x, y) }
+    close()
+}
+
+/** The logo's six hexagons, pushed slightly apart with a crack through the middle. */
+@Composable
+fun CrackedLogo(modifier: Modifier = Modifier) {
+    val bg = LocalPal.current.bg
+    Canvas(modifier) {
+        val r = size.width * 0.17f; val w = Math.sqrt(3.0).toFloat() * r
+        val c = Offset(size.width / 2, size.height / 2)
+        val cells = listOf(Triple(0f, 0f, 5), Triple(-w, 0f, 0), Triple(w, 0f, 1), Triple(-w / 2, 1.5f * r, 2), Triple(w / 2, 1.5f * r, 3), Triple(w / 2, -1.5f * r, 4))
+        for ((i, t) in cells.withIndex()) {
+            val dx = when (t.third) { 2 -> -size.width * 0.035f; 3 -> size.width * 0.03f; 0 -> -size.width * 0.02f; else -> 0f }
+            val dy = when (t.third) { 2 -> size.width * 0.03f; 3 -> size.width * 0.04f; else -> 0f }
+            val rot = when (t.third) { 2 -> -8f; 3 -> 7f; 0 -> -3f; else -> 0f }
+            val cx = c.x + t.first + dx; val cy = c.y + t.second + dy
+            androidx.compose.ui.graphics.drawscope.rotate(rot, Offset(cx, cy)) { drawPath(hexPath(cx, cy, r - 1.5f), HexCols[t.third]); drawPath(hexPath(cx, cy, r - 1.5f), bg, style = androidx.compose.ui.graphics.drawscope.Stroke(2f)) }
+        }
+        val k = androidx.compose.ui.graphics.Path().apply {
+            val u = size.width / 200f
+            moveTo(62 * u, 52 * u); lineTo(90 * u, 92 * u); lineTo(80 * u, 100 * u); lineTo(112 * u, 128 * u); lineTo(100 * u, 142 * u); lineTo(126 * u, 172 * u)
+        }
+        drawPath(k, bg, style = androidx.compose.ui.graphics.drawscope.Stroke(size.width * 0.025f, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+    }
+}
+
+/** Pill button whose background is a texture of the logo hexagons, softened so the label stays readable. */
+@Composable
+fun HexButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(modifier.height(52.dp).clip(RoundedCornerShape(50)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.matchParentSize()) {
+            val r = 13.dp.toPx(); val w = Math.sqrt(3.0).toFloat() * r
+            var row = 0; var y = r
+            while (y < size.height + r) {
+                var x = if (row % 2 == 1) w / 2 else 0f; var i = 0
+                while (x < size.width + w) { drawPath(hexPath(x, y, r - 1.2f), HexCols[(i * 2 + row * 3 + i / 3) % 6]); x += w; i++ }
+                y += 1.5f * r; row++
+            }
+            drawRect(Color.White.copy(alpha = 0.72f))
+        }
+        Text(label, color = Color(0xFF111114), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+    }
+}
+
 /** Full-screen stop shown when the app is older than the version marked as required. One button to the Play listing. */
 @Composable
 fun UpdateRequiredScreen() {
     val P = LocalPal.current
     val ctx = androidx.compose.ui.platform.LocalContext.current
     Column(Modifier.fillMaxSize().background(P.bg).statusBarsPadding().navigationBarsPadding().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        CrackedLogo(Modifier.size(170.dp))
+        Spacer(Modifier.height(26.dp))
         Text("Update needed", color = P.text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp))
         Text("This version of Comb Code is out of date. Update to keep scanning and creating codes.", color = P.sub, fontSize = 16.sp, lineHeight = 22.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Spacer(Modifier.height(28.dp))
-        PillButton("Update on Google Play", primary = true, modifier = Modifier.fillMaxWidth()) {
+        HexButton("Update on Google Play", Modifier.fillMaxWidth()) {
             val id = ctx.packageName
             try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=$id")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
             catch (_: Throwable) { try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/apps/details?id=$id")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Throwable) {} }
