@@ -66,7 +66,7 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
                 override fun onPageFinished(v: WebView, url: String) {
                     v.evaluateJavascript("typeof AsyncPrismReader") { r -> if (r?.contains("object") == true) {
                         holder[0]?.ready = true
-                        v.evaluateJavascript("try{PrismBoundedWorker.warm()}catch(e){}", null)
+                        v.evaluateJavascript("try{PrismBoundedWorker.warm()}catch(e){};window.__cold={};for(const k of Object.keys(window))if(k.startsWith('__'))window.__cold[k]=window[k]", null)
                         if (holder[0] === slot && spare == null) main.postDelayed({ if (spare == null && holder[0] === slot) spare = build() }, 1500)   // warm spare for instant failover
                     } }
                 }
@@ -135,7 +135,7 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
 
     /** Stops the read in flight without replacing the engine: ends the reader's worker and trips its time cap so every further attempt of this frame fails at once. The reader's read-state flags are cleared 120 ms later (the aborted attempt has unwound by then) and a fresh worker is warmed. */
     fun abort() {
-        main.post { web.evaluateJavascript("if(window.__overallCap147){window.__overallCap147=1;try{PrismBoundedWorker.stop()}catch(e){}};setTimeout(function(){window.__overallCap147=0;window.__reentry=false;try{PrismBoundedWorker.warm()}catch(e){}},120)", null) }
+        main.post { web.evaluateJavascript("if(window.__overallCap147){window.__overallCap147=1;try{PrismBoundedWorker.stop()}catch(e){}};setTimeout(function(){const c=window.__cold||{};for(const k of Object.keys(window))if(k.startsWith('__')&&k!=='__cold'&&!(k in c))try{delete window[k]}catch(e){window[k]=undefined};for(const k in c)window[k]=c[k];window.__overallCap147=0;window.__reentry=false;try{PrismBoundedWorker.warm()}catch(e){}},120)", null) }
     }
 
     fun evalDebug(js: String, cb: (String) -> Unit) { main.post { web.evaluateJavascript(js) { cb(it ?: "null") } } }
