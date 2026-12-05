@@ -10,6 +10,15 @@ android {
     externalNativeBuild { cmake { cppFlags += "-std=c++17 -O3"; arguments += "-DANDROID_STL=c++_shared" } }
   }
   externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
+  signingConfigs {
+    create("release") {
+      // Test-signed unless COMB_KS (keystore path) is provided; the real Play upload key is created only on Avi's go.
+      val ks = System.getenv("COMB_KS")
+      if (ks != null && file(ks).exists()) { storeFile = file(ks); storePassword = System.getenv("COMB_KS_PASS"); keyAlias = System.getenv("COMB_KS_ALIAS") ?: "comb"; keyPassword = System.getenv("COMB_KS_PASS") }
+      else { storeFile = file(System.getProperty("user.home") + "/.android/debug.keystore"); storePassword = "android"; keyAlias = "androiddebugkey"; keyPassword = "android" }
+    }
+  }
+  buildTypes { release { isMinifyEnabled = false; signingConfig = signingConfigs.getByName("release") } }
   buildFeatures { compose = true }
   composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }
   kotlinOptions { jvmTarget = "17" }
