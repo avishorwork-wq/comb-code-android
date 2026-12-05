@@ -15,8 +15,9 @@ shape() {
   adb shell am force-stop $PKG; adb shell am start -n $PKG/app.combcode.MainActivity --es demo_theme light; sleep 9
   adb exec-out screencap -p > out/${N}_scan.png
   SZ=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); W=${SZ%x*}; H=${SZ#*x}
-  if [ "$4" = "1" ] || [ "$4" = "3" ]; then CX=$(( W * 62 / 100 )); CY=$(( H * 93 / 100 )); else CX=$(( W * 62 / 100 )); CY=$(( H * 93 / 100 )); fi
-  adb shell input tap $CX $CY; sleep 3
+  adb shell uiautomator dump /sdcard/u0.xml >/dev/null; adb pull /sdcard/u0.xml out/${N}_scan.xml >/dev/null
+  TB=$(grep -o 'text="Create"[^>]*bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' out/${N}_scan.xml | tail -1 | sed 's/[^0-9]/ /g')
+  if [ -n "$TB" ]; then read TX1 TY1 TX2 TY2 <<< "$TB"; adb shell input tap $(( (TX1 + TX2) / 2 )) $(( (TY1 + TY2) / 2 )); else adb shell input tap $(( W * 62 / 100 )) $(( H * 93 / 100 )); fi; sleep 3
   adb exec-out screencap -p > out/${N}_create.png
   adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb pull /sdcard/u.xml out/${N}_create.xml >/dev/null
   B=$(grep -o 'class="android.widget.EditText"[^>]*bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' out/${N}_create.xml | head -1 | sed 's/[^0-9]/ /g')
