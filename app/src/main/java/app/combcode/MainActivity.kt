@@ -141,27 +141,12 @@ private fun hexPath(cx: Float, cy: Float, r: Float): androidx.compose.ui.graphic
     close()
 }
 
-/** The logo's six hexagons, pushed slightly apart with a crack through the middle. */
+/** Optional picture above the text: drop update_art.png into res/drawable-nodpi to show it. Nothing is shown without it. */
 @Composable
-fun CrackedLogo(modifier: Modifier = Modifier) {
-    val bg = LocalPal.current.bg
-    Canvas(modifier) {
-        val r = size.width * 0.17f; val w = Math.sqrt(3.0).toFloat() * r
-        val c = Offset(size.width / 2, size.height / 2)
-        val cells = listOf(Triple(0f, 0f, 5), Triple(-w, 0f, 0), Triple(w, 0f, 1), Triple(-w / 2, 1.5f * r, 2), Triple(w / 2, 1.5f * r, 3), Triple(w / 2, -1.5f * r, 4))
-        for ((i, t) in cells.withIndex()) {
-            val dx = when (t.third) { 2 -> -size.width * 0.035f; 3 -> size.width * 0.03f; 0 -> -size.width * 0.02f; else -> 0f }
-            val dy = when (t.third) { 2 -> size.width * 0.03f; 3 -> size.width * 0.04f; else -> 0f }
-            val rot = when (t.third) { 2 -> -8f; 3 -> 7f; 0 -> -3f; else -> 0f }
-            val cx = c.x + t.first + dx; val cy = c.y + t.second + dy
-            androidx.compose.ui.graphics.drawscope.rotate(rot, Offset(cx, cy)) { drawPath(hexPath(cx, cy, r - 1.5f), HexCols[t.third]); drawPath(hexPath(cx, cy, r - 1.5f), bg, style = androidx.compose.ui.graphics.drawscope.Stroke(2f)) }
-        }
-        val k = androidx.compose.ui.graphics.Path().apply {
-            val u = size.width / 200f
-            moveTo(62 * u, 52 * u); lineTo(90 * u, 92 * u); lineTo(80 * u, 100 * u); lineTo(112 * u, 128 * u); lineTo(100 * u, 142 * u); lineTo(126 * u, 172 * u)
-        }
-        drawPath(k, bg, style = androidx.compose.ui.graphics.drawscope.Stroke(size.width * 0.025f, join = androidx.compose.ui.graphics.StrokeJoin.Round))
-    }
+fun UpdateArt(modifier: Modifier = Modifier) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val id = remember { ctx.resources.getIdentifier("update_art", "drawable", ctx.packageName) }
+    if (id != 0) androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(id), null, modifier)
 }
 
 /** Pill button whose background is a texture of the logo hexagons, softened so the label stays readable. */
@@ -188,8 +173,7 @@ fun UpdateRequiredScreen() {
     val P = LocalPal.current
     val ctx = androidx.compose.ui.platform.LocalContext.current
     Column(Modifier.fillMaxSize().background(P.bg).statusBarsPadding().navigationBarsPadding().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        CrackedLogo(Modifier.size(170.dp))
-        Spacer(Modifier.height(26.dp))
+        if (ctx.resources.getIdentifier("update_art", "drawable", ctx.packageName) != 0) { UpdateArt(Modifier.size(170.dp)); Spacer(Modifier.height(26.dp)) }
         Text("Update needed", color = P.text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp))
         Text("This version of Comb Code is out of date. Update to keep scanning and creating codes.", color = P.sub, fontSize = 16.sp, lineHeight = 22.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
