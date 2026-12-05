@@ -234,6 +234,9 @@ fun ScanScreen() {
     val camRef = remember { arrayOfNulls<androidx.camera.core.Camera>(1) }
     val tunerRef = remember { arrayOfNulls<CamTuner>(1) }
     var quad by remember { mutableStateOf<FloatArray?>(null) }
+    var photoBmp by remember { mutableStateOf<Bitmap?>(null) }
+    var photoRead by remember { mutableStateOf(false) }
+    LaunchedEffect(result) { if (result == null && photoRead) { photoBmp = null; photoRead = false } }
     val tracker = remember { QuadTracker(predict = false) }
     val locating = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     var badRead by remember { mutableStateOf(false) }
@@ -300,6 +303,7 @@ fun ScanScreen() {
                         ResolutionStrategy(Size(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build())
                     .build()
                 ana.setAnalyzer(ContextCompat.getMainExecutor(c).let { java.util.concurrent.Executors.newSingleThreadExecutor() }) { img ->
+                    if (photoBmp != null) { img.close(); return@setAnalyzer }
                     if (result != null) {
                         if (!engine.ready || !tracker.active || !locating.compareAndSet(false, true)) { img.close(); return@setAnalyzer }
                         val rot0 = img.imageInfo.rotationDegrees
@@ -360,6 +364,7 @@ fun ScanScreen() {
             }, ContextCompat.getMainExecutor(c))
             root
         })
+        photoBmp?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize().background(Color.Black), contentScale = androidx.compose.ui.layout.ContentScale.Crop) }
         // contrast scrims
         Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(180.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent))))
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(340.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))))
@@ -399,15 +404,27 @@ fun ScanScreen() {
                 var w = 0; while (!eng.ready && w < 100) { Thread.sleep(50); w++ }
                 while (!busy.compareAndSet(false, true)) Thread.sleep(30)
                 ui.post {
+                    result = null; quad = null; photoRead = false; photoBmp = bmp
                     eng.decode(bmp, ScanPolicy.FULL_BUDGET_MS) { r ->
                         busy.set(false)
-                        if (r.ok) { result = r.json; status = "Read in ${r.ms} ms" }
+                        if (r.ok) { quad = quadOf(r.json, bmp.width, bmp.height); photoRead = true; result = r.json; status = "Read in ${r.ms} ms" }
                         else android.widget.Toast.makeText(ctxP, "No Comb Code found in that photo", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }
             }.start()
         }
-        Box(
+        if (photoBmp != null) Box(
+            Modifier.align(Alignment.TopStart).statusBarsPadding().padding(16.dp).testTag("photoBack").size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                .background(Color(0x66000000)).border(1.dp, Color(0x26FFFFFF), androidx.compose.foundation.shape.CircleShape)
+                .clickable { haptic0.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); photoBmp = null; photoRead = false; result = null; quad = null; tracker.reset(); status = "Point at a Comb Code" },
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(Modifier.size(22.dp)) {
+                val w = size.width; val h = size.height
+                val a = androidx.compose.ui.graphics.Path().apply { moveTo(w * .62f, h * .16f); lineTo(w * .26f, h * .5f); lineTo(w * .62f, h * .84f) }
+                drawPath(a, Color.White, style = androidx.compose.ui.graphics.drawscope.Stroke(w * .12f, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            }
+        } else Box(
             Modifier.align(Alignment.TopStart).statusBarsPadding().padding(16.dp).testTag("gallery").size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
                 .background(Color(0x66000000)).border(1.dp, Color(0x26FFFFFF), androidx.compose.foundation.shape.CircleShape)
                 .clickable { haptic0.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); picker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
