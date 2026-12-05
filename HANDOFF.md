@@ -75,3 +75,7 @@ Levers tried, all negative: reader early-out, feature reorder, budget scale, cha
 - Same-job A/B (run 47508563418, off/on/off): reads 665 / 673 / 679, 0 wrong (inside runner noise); total ms 940k / 885k / 867k, so the end-to-end time gain is not distinguishable from runner drift.
 - Golden bonly run 47505941842: 665/738 reads, 0 wrong, 107 cut at 6 s (slow runner; same-job A/B above is the valid comparison).
 - Shipped because output is provably identical and the variant itself is faster; do not claim an end-to-end speedup from it.
+
+## Dec 5 13:30 IST speed lever assessment
+- Time is dominated by chains of failed attempts that each run to a fixed budget (~450-490 ms); making a variant faster only helps when it would succeed or finish before its budget. gln (-5% total) was the largest single preprocessing cost; the FFT cache gave no measurable end-to-end gain. estMotionAngle, saliencyCrop and llBoost are each far smaller, so I stopped here. No further reader changes planned unless Avi or main ask.
+- Still true: "every read under 1 s" is not demonstrated for hard scenes (about 80-90 of ~670 valid reads exceed 1 s on the emulator). S24+ and real camera unverified.
