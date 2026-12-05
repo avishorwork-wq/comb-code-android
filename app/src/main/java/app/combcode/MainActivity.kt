@@ -107,6 +107,10 @@ object ScanPolicy {
     const val FULL_BUDGET_MS = 6000L
     const val BOXED_BUDGET_MS = 2500L
     const val BLIND_BUDGET_MS = 1000L
+    /** Lattice score (LatticeGate): below LATTICE_REJECT there is no code structure in the frame, reject at once; below LATTICE_MID the frame gets only a short read budget. */
+    const val LATTICE_REJECT = 3.0f
+    const val LATTICE_MID = 4.5f
+    const val MID_BUDGET_MS = 1000L
     /** steady: a code was boxed in the last 400 ms. boxed: the locator gave a box for this frame. */
     fun budget(steady: Boolean, boxed: Boolean): Long = if (steady) FULL_BUDGET_MS else if (boxed) BOXED_BUDGET_MS else BLIND_BUDGET_MS
 }
@@ -307,6 +311,7 @@ fun ScanScreen() {
                     val rot = img.imageInfo.rotationDegrees
                     var bmp = img.toBitmap(); img.close()
                     if (rot != 0) { val m = android.graphics.Matrix().apply { postRotate(rot.toFloat()) }; bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, false) }
+                    var lz = 0f
                     val tuner = tunerRef[0]; val bx = box
                     // gate: locator first (about 20 ms). No code area -> rejected right away. A code the locator cannot box (very large) still gets a decode, at most once per 1.5 s.
                     val decodeIt = { budgetMs: Long ->
@@ -319,12 +324,13 @@ fun ScanScreen() {
                     // steady state (a code was boxed in the last 400 ms): decode straight away, no gate, no added latency
                     if (System.currentTimeMillis() - lastBoxed < 400) decodeIt(ScanPolicy.budget(true, true))
                     else if (CodeLike.flat(bmp)) { busy.set(false); failN++; status = "Searching..." }   // no detail at all: nothing to read, skip gate and decode
+                    else if (LatticeGate.score(bmp).also { lz = it } < ScanPolicy.LATTICE_REJECT) { busy.set(false); failN++; status = "Searching..." }   // no lattice structure: instant reject
                     else engine.locateGate(bmp) { gb ->
                         val now = System.currentTimeMillis()
                         if (gb != null) lastBoxed = now
                         if (gb == null && now - lastBlind < 1500) { busy.set(false); failN++; status = "Searching..."; return@locateGate }
                         if (gb == null) lastBlind = now
-                        decodeIt(ScanPolicy.budget(false, gb != null))
+                        decodeIt(if (lz < ScanPolicy.LATTICE_MID) minOf(ScanPolicy.MID_BUDGET_MS, ScanPolicy.budget(false, gb != null)) else ScanPolicy.budget(false, gb != null))
                     }
                     // adaptation: after the decode was dispatched, on its own thread, latest-only, and only while reads are failing
                     if (failN > 0 && tuner != null && tuneBusy.compareAndSet(false, true)) tuneExec.execute { try { tuner.onFrame(bmp, bx, false) } finally { tuneBusy.set(false) } }

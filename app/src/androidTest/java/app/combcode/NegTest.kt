@@ -141,12 +141,17 @@ class NegTest {
         for ((n, bmp) in negatives()) {
             if (CodeLike.flat(bmp)) continue
             val s = System.currentTimeMillis(); var boxed = false
-            val l = CountDownLatch(1)
-            engine!!.locateGate(bmp) { gb -> boxed = gb != null; l.countDown() }
-            l.await(20, TimeUnit.SECONDS)
-            var ok = true; val d = CountDownLatch(1)
-            engine!!.decode(bmp, ScanPolicy.budget(false, boxed)) { r -> ok = r.ok; d.countDown() }
-            d.await(20, TimeUnit.SECONDS)
+            val zz = LatticeGate.score(bmp)
+            var ok = true
+            if (zz >= ScanPolicy.LATTICE_REJECT) {
+                val l = CountDownLatch(1)
+                engine!!.locateGate(bmp) { gb -> boxed = gb != null; l.countDown() }
+                l.await(20, TimeUnit.SECONDS)
+                val d = CountDownLatch(1)
+                val bud = if (zz < ScanPolicy.LATTICE_MID) minOf(ScanPolicy.MID_BUDGET_MS, ScanPolicy.budget(false, boxed)) else ScanPolicy.budget(false, boxed)
+                engine!!.decode(bmp, bud) { r -> ok = r.ok; d.countDown() }
+                d.await(20, TimeUnit.SECONDS)
+            } else ok = false
             val reject = System.currentTimeMillis() - s
             val rd = readCode(); val rd2 = readCode(); val rd3 = readCode()
             android.util.Log.i("PARITYX", JSONObject().put("kind", "rej").put("scene", n).put("boxed", boxed).put("rejected", !ok).put("reject_ms", reject).put("z", LatticeGate.score(bmp).toDouble()).put("next_read_ms", rd).put("read2_ms", rd2).put("read3_ms", rd3).toString())
