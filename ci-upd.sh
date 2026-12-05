@@ -5,7 +5,7 @@ PKG=app.combcode.scanner
 echo "sdk.dir=$ANDROID_HOME" > local.properties
 gradle :app:installDebug --no-daemon || exit 1
 mkdir -p out
-adb shell wm size 1080x2400; adb shell wm density 420; sleep 3
+adb shell wm size 1080x2400; adb shell wm density 420; sleep 3; adb shell pm grant $PKG android.permission.CAMERA
 for M in no yes; do
   adb shell cmd uimode night $M; sleep 2
   adb shell am force-stop $PKG
