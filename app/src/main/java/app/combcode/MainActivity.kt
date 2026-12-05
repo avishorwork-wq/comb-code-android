@@ -167,8 +167,8 @@ fun App() {
     val view0 = androidx.compose.ui.platform.LocalView.current
     val ctxU = androidx.compose.ui.platform.LocalContext.current
     val myVersion = remember { try { androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(ctxU.packageManager.getPackageInfo(ctxU.packageName, 0)).toInt() } catch (_: Throwable) { Int.MAX_VALUE } }
-    val forceDemo = remember { (ctxU.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 && (ctxU as? android.app.Activity)?.intent?.getBooleanExtra("demo_update", false) == true }
-    val mustUpdate = forceDemo || TuneConfig.minVersion.intValue > myVersion
+    LaunchedEffect(Unit) { if ((ctxU.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) (ctxU as? android.app.Activity)?.intent?.getIntExtra("demo_min", -1)?.takeIf { it >= 0 }?.let { TuneConfig.minVersion.intValue = it } }
+    val mustUpdate = TuneConfig.minVersion.intValue > myVersion
     androidx.activity.compose.BackHandler(enabled = mustUpdate) { }
     SideEffect { (view0.context as? android.app.Activity)?.window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view0).isAppearanceLightStatusBars = (tab == 1 && !P.dark) } }
     Box(Modifier.fillMaxSize().background(P.bg).graphicsLayer { alpha = appAlpha; scaleX = appScale; scaleY = appScale }) {
