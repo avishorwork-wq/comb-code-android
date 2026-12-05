@@ -161,7 +161,7 @@ fun HexButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit)
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.95f else 1f, tween(140), label = "press")
-    Box(modifier.graphicsLayer { scaleX = scale; scaleY = scale }.shadow(10.dp, RoundedCornerShape(50), clip = false, ambientColor = Color.Black.copy(alpha = 0.3f), spotColor = Color.Black.copy(alpha = 0.3f)).height(52.dp).clip(RoundedCornerShape(50)).clickable(interactionSource = interactionSource, indication = androidx.compose.material3.rememberRipple(bounded = true, color = pressColor), onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(modifier.graphicsLayer { scaleX = scale; scaleY = scale }.shadow(10.dp, RoundedCornerShape(50), clip = false, ambientColor = Color.Black.copy(alpha = 0.3f), spotColor = Color.Black.copy(alpha = 0.3f)).height(52.dp).clip(RoundedCornerShape(50)).clickable(interactionSource = interactionSource, indication = androidx.compose.material.ripple.rememberRipple(bounded = true, color = pressColor), onClick = onClick), contentAlignment = Alignment.Center) {
         Canvas(Modifier.matchParentSize()) {
             val r = 12.dp.toPx(); val w = Math.sqrt(3.0).toFloat() * r
             var row = 0; var y = -r
