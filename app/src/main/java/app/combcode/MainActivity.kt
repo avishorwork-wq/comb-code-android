@@ -96,19 +96,32 @@ private object CoverLogo {
             if (active && ds.isNotEmpty() && pres == null) {
                 val c = ctx ?: return
                 val p = android.app.Presentation(c, ds[0])
-                val fl = android.widget.FrameLayout(c)
-                fl.setBackgroundColor(android.graphics.Color.WHITE)
+                val night = (c.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+                val ll = android.widget.LinearLayout(c)
+                ll.orientation = android.widget.LinearLayout.VERTICAL
+                ll.gravity = android.view.Gravity.CENTER
+                ll.setBackgroundColor(if (night) android.graphics.Color.rgb(18, 18, 18) else android.graphics.Color.WHITE)
                 val iv = android.widget.ImageView(c)
                 iv.setImageResource(R.drawable.ic_fg)
                 iv.adjustViewBounds = true
                 iv.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-                val lp = android.widget.FrameLayout.LayoutParams(
-                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
-                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT)
                 val m = (48 * c.resources.displayMetrics.density).toInt()
-                lp.setMargins(m, m, m, m)
-                fl.addView(iv, lp)
-                p.setContentView(fl)
+                val ilp = android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+                ilp.setMargins(m, m, m, m / 2)
+                ll.addView(iv, ilp)
+                val tv = android.widget.TextView(c)
+                tv.text = "Comb Code"
+                tv.textSize = 34f
+                tv.setTypeface(tv.typeface, android.graphics.Typeface.BOLD)
+                tv.setTextColor(if (night) android.graphics.Color.WHITE else android.graphics.Color.rgb(27, 27, 27))
+                tv.gravity = android.view.Gravity.CENTER
+                val tlp = android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT)
+                tlp.setMargins(m, 0, m, m)
+                ll.addView(tv, tlp)
+                p.setContentView(ll)
                 p.show()
                 pres = p
             } else if ((!active || ds.isEmpty()) && pres != null) {
