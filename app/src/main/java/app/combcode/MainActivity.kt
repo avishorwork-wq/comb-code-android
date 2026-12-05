@@ -410,11 +410,11 @@ fun ScanScreen() {
         val cardKey = when { reading is Reading.Locked -> 0; reading is Reading.Bad -> 1; txt != null && Payloads.parse(txt) != null -> 2; else -> 3 }
         var lastKey by remember { mutableStateOf(3) }
         if (reading != null) lastKey = cardKey
-        val decel = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+        val decel = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)   // ease-in-out: starts slow, speeds up, settles slowly
         androidx.compose.animation.AnimatedVisibility(
             visible = reading0 != null && cardReady, modifier = Modifier.align(Alignment.BottomCenter),
-            enter = androidx.compose.animation.slideInVertically(tween(340, easing = decel)) { it / 2 } + androidx.compose.animation.fadeIn(tween(240)) + androidx.compose.animation.scaleIn(tween(340, easing = decel), initialScale = 0.95f),
-            exit = androidx.compose.animation.slideOutVertically(tween(240, easing = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f))) { it / 2 } + androidx.compose.animation.fadeOut(tween(200)) + androidx.compose.animation.scaleOut(tween(240), targetScale = 0.97f)
+            enter = androidx.compose.animation.slideInVertically(tween(380, easing = decel)) { it / 2 } + androidx.compose.animation.fadeIn(tween(240)) + androidx.compose.animation.scaleIn(tween(380, easing = decel), initialScale = 0.95f),
+            exit = androidx.compose.animation.slideOutVertically(tween(320, easing = decel)) { it / 2 } + androidx.compose.animation.fadeOut(tween(200)) + androidx.compose.animation.scaleOut(tween(320, easing = decel), targetScale = 0.97f)
         ) {
             var dragY by remember { mutableStateOf(0f) }
             val dragA by animateFloatAsState(dragY, if (dragY == 0f) spring(0.8f, 400f) else spring(stiffness = 4000f), label = "drag")
