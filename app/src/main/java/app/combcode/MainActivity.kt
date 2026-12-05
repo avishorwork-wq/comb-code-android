@@ -65,6 +65,25 @@ import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.aspectRatio
 
 class MainActivity : ComponentActivity() {
+    private val updater by lazy { com.google.android.play.core.appupdate.AppUpdateManagerFactory.create(this) }
+    private val updateLauncher = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult()) { }
+
+    /** Blocking Play update: runs when a newer version is on the track. Silent when offline or Play does not answer. */
+    private fun checkForUpdate() {
+        if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) return
+        try {
+            updater.appUpdateInfo.addOnSuccessListener { info ->
+                val pending = info.updateAvailability() == com.google.android.play.core.install.model.UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS
+                val newer = info.updateAvailability() == com.google.android.play.core.install.model.UpdateAvailability.UPDATE_AVAILABLE
+                if ((pending || newer) && info.isUpdateTypeAllowed(com.google.android.play.core.appupdate.AppUpdateType.IMMEDIATE)) try {
+                    updater.startUpdateFlowForResult(info, updateLauncher, com.google.android.play.core.appupdate.AppUpdateOptions.newBuilder(com.google.android.play.core.appupdate.AppUpdateType.IMMEDIATE).build())
+                } catch (_: Throwable) {}
+            }.addOnFailureListener { }
+        } catch (_: Throwable) {}
+    }
+
+    override fun onResume() { super.onResume(); checkForUpdate() }
+
     override fun onCreate(b: Bundle?) {
         enableEdgeToEdge(); super.onCreate(b); TuneConfig.init(applicationContext)
         if (intent.getBooleanExtra("pin_widget", false) && (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) try { android.appwidget.AppWidgetManager.getInstance(this).requestPinAppWidget(android.content.ComponentName(this, app.combcode.widget.CellWidget::class.java), null, null) } catch (_: Throwable) {}
