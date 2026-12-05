@@ -638,6 +638,11 @@ fun CreateScreen() {
         }
         Spacer(Modifier.height(16.dp))
         Text("Scan it with any Comb Code reader", color = P.sub2, fontSize = 14.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(0.8f).align(Alignment.CenterHorizontally), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PillButton("Save", primary = true, modifier = Modifier.weight(1f).testTag("create_save")) { bmp?.let { CodeExport.save(cx, it) } }
+            PillButton("Share", modifier = Modifier.weight(1f).testTag("create_share")) { bmp?.let { CodeExport.share(cx, it) } }
+        }
         Spacer(Modifier.height(18.dp))
         SlideChips(Payloads.types.map { it.second }, Payloads.types.indexOfFirst { it.first == ctype }, Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).testTag("type_picker")) { ctype = Payloads.types[it].first }
         Spacer(Modifier.height(14.dp))
@@ -721,4 +726,42 @@ fun UrlText(url: String, onOpen: () -> Unit) {
     }
     Text(t, fontSize = 22.sp, lineHeight = 29.sp, maxLines = 40, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onOpen).testTag("url_text"))
+}
+
+
+/** Save to the gallery (Pictures/Comb Code) or share a generated code as a PNG: white quiet margin around the code, crisp scaling. */
+object CodeExport {
+    private fun image(code: Bitmap): Bitmap {
+        val side = maxOf(code.width, code.height); val pad = side / 8; val n = side + 2 * pad
+        val out = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(out); c.drawColor(android.graphics.Color.WHITE)
+        c.drawBitmap(code, ((n - code.width) / 2).toFloat(), ((n - code.height) / 2).toFloat(), android.graphics.Paint())
+        return out
+    }
+    fun save(ctx: android.content.Context, code: Bitmap) {
+        val img = image(code)
+        val name = "comb-code-" + System.currentTimeMillis() + ".png"
+        try {
+            val cv = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name); put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+                if (android.os.Build.VERSION.SDK_INT >= 29) { put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Comb Code"); put(android.provider.MediaStore.Images.Media.IS_PENDING, 1) }
+            }
+            val r = ctx.contentResolver
+            val uri = r.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv) ?: throw java.io.IOException("no uri")
+            r.openOutputStream(uri)!!.use { img.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            if (android.os.Build.VERSION.SDK_INT >= 29) { cv.clear(); cv.put(android.provider.MediaStore.Images.Media.IS_PENDING, 0); r.update(uri, cv, null, null) }
+            android.widget.Toast.makeText(ctx, "Saved to Pictures/Comb Code", android.widget.Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) { android.widget.Toast.makeText(ctx, "Could not save the image", android.widget.Toast.LENGTH_SHORT).show() }
+    }
+    fun share(ctx: android.content.Context, code: Bitmap) {
+        try {
+            val dir = java.io.File(ctx.cacheDir, "share"); dir.mkdirs()
+            dir.listFiles()?.forEach { it.delete() }
+            val f = java.io.File(dir, "comb-code.png")
+            f.outputStream().use { image(code).compress(Bitmap.CompressFormat.PNG, 100, it) }
+            val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+            val i = android.content.Intent(android.content.Intent.ACTION_SEND).apply { type = "image/png"; putExtra(android.content.Intent.EXTRA_STREAM, uri); addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            ctx.startActivity(android.content.Intent.createChooser(i, null))
+        } catch (e: Exception) { android.widget.Toast.makeText(ctx, "Could not share the image", android.widget.Toast.LENGTH_SHORT).show() }
+    }
 }
