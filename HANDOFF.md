@@ -61,3 +61,10 @@ Profiling (traces): failed attempts cost their budgets (~450-490 ms each, gl7 ~3
 ## Update Dec 5 06:10 IST (successor): worker respawn experiment, NOT shipped
 Finding: PrismBoundedWorker.read starts its budget timer before setup(); after a timeout dispose() terminates the worker, so the next attempt starts a new Worker inside its own budget. Branch respawn adds respawn() (start next worker right after a timeout, same worker code) behind window.__respawn (default off). Run 47472247395 (emulator, one engine, 3 passes same 772, decode-only, a faster runner than earlier runs): off 725 reads, on 728, off repeat 729; 0 wrong; reads over 1 s 46 / 59 / 59; p90 834 / 911 / 897 ms. No gain beyond noise; not shipped. Runner speed varies a lot between jobs (decode-only baseline 662-729 reads, p90 834-1116 ms across runs), so absolute read counts and >1 s counts are only comparable inside one job.
 Levers tried, all negative: reader early-out, feature reorder, budget scale, chain reorder, worker respawn. Untried: speeding up main-thread preprocessing of specific variants (mlw19 ~384 ms, gln ~481 ms, mlg19 ~234 ms) bit-exactly inside the minified engine.html.
+
+## Dec 5 11:05 IST glNorm fast path (shipped to theme, emulator results, not a real phone)
+- engine.html: glNormFast (inlined min/max, per-axis precomputed blur weights, same float order) is the default for variant gln; window.__glFast=false restores the original.
+- Byte identity: run 47485539360, original vs fast output equal on 772/772 scenes. gln median 575 ms -> 254 ms (p90 597 -> 265).
+- Same-job A/B (run 47488140494): reads 683 off / 683 fast / 667 off repeat, 0 wrong; total ms about 886k -> 838k per pass (-5%), median 93 -> 87.5 ms.
+- Golden check on the shipped tree (run 47501070400): 738/738 expected reads, 0 wrong.
+- Gain is modest: only chains that reach gln benefit. Next: wienerLine/estMotionAngle (mlw/mlg), llBoost.
