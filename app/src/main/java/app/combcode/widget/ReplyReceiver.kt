@@ -15,17 +15,18 @@ import java.util.Random
 class ReplyReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, i: Intent) {
         val text = RemoteInput.getResultsFromIntent(i)?.getCharSequence("text")?.toString()?.trim().orEmpty()
+        val wid = i.getIntExtra("wid", 0)
         val pr = goAsync()
         run {   // replace the "sending" state with a bare silent one so SystemUI releases the row, then cancel
             val nm0 = ctx.getSystemService(NotificationManager::class.java)
             val n0 = androidx.core.app.NotificationCompat.Builder(ctx, TapActivity.CH).setSmallIcon(app.combcode.R.drawable.ic_stat_comb)
                 .setOnlyAlertOnce(true).setSilent(true).setTimeoutAfter(300L).build()
-            nm0.notify(TapActivity.ID, n0)
+            nm0.notify(TapActivity.ID + wid, n0)
         }
         Thread {
-            try { if (text.isNotEmpty()) Morph.run(ctx, text) } finally {
+            try { if (text.isNotEmpty()) Morph.run(ctx, text, null, wid) } finally {
                 val nm = ctx.getSystemService(NotificationManager::class.java)
-                for (k in 0 until 4) { nm.cancel(TapActivity.ID); Thread.sleep(500) }   // the notification goes away, no follow-up (repeated: the system re-posts the "sending" state)
+                for (k in 0 until 4) { nm.cancel(TapActivity.ID + wid); Thread.sleep(500) }   // the notification goes away, no follow-up (repeated: the system re-posts the "sending" state)
                 pr.finish()
             }
         }.start()
@@ -34,8 +35,8 @@ class ReplyReceiver : BroadcastReceiver() {
 
 object Morph {
     const val STEPS = 20; const val STEP_MS = 50L   // ~1 s total
-    fun run(ctx: Context, text: String, dump: File? = null): Boolean {
-        val old = Code.load(ctx); val nw = Code.renderCells(text) ?: return false
+    fun run(ctx: Context, text: String, dump: File? = null, wid: Int = 0): Boolean {
+        val old = Code.load(ctx, wid); val nw = Code.renderCells(WidgetStore.payload(ctx, wid, text)) ?: return false
         val new = nw.bmp; val total = nw.cx.size
         val order = (0 until total).shuffled(Random(text.hashCode().toLong()))
         val cur = Bitmap.createBitmap(new.width, new.height, Bitmap.Config.ARGB_8888); val cv = Canvas(cur)
@@ -54,13 +55,13 @@ object Morph {
                 cv.save(); cv.clipPath(hex); cv.drawBitmap(new, 0f, 0f, null); cv.restore()
             }
             done = to
-            CellWidget.push(ctx, cur)
+            CellWidget.push(ctx, cur, wid)
             val t = SystemClock.elapsedRealtime() - t0
             Log.i("CELL", "step=$s t=${t}ms cellsChanged=${to - from} total=$done of $total")
             dump?.let { d -> File(d, "f_%02d.png".format(s)).outputStream().use { cur.compress(Bitmap.CompressFormat.PNG, 100, it) } }
             val wait = s * STEP_MS - (SystemClock.elapsedRealtime() - t0); if (wait > 0) Thread.sleep(wait)
         }
-        Code.save(ctx, new); CellWidget.push(ctx, new)
+        Code.save(ctx, new, wid); CellWidget.push(ctx, new, wid)
         Log.i("CELL", "done total=${SystemClock.elapsedRealtime() - t0}ms")
         return true
     }
