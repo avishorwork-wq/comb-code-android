@@ -124,7 +124,9 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
         val js = """(async()=>{try{
           const r=await fetch('/assets/frame.bin?i=$id');const b=new Uint8ClampedArray(await r.arrayBuffer());
           const img=new ImageData(b,$w,$h);
-          const res=await AsyncPrismReader.$reader(img);
+          let res=null;
+          try{globalThis.PrismFastDeadline=performance.now()+${minOf(if (maxMs > 0) maxMs else 2000L, 2000L)};res=Prism.readImage(img)}catch(e){res=null}finally{globalThis.PrismFastDeadline=1/0}
+          if(!res)res=await AsyncPrismReader.$reader(img);
           Android.done($id,JSON.stringify(res,(k,v)=>(v instanceof Uint8Array||v instanceof Uint8ClampedArray)?Array.from(v):v),true);
         }catch(e){Android.done($id,String(e&&e.message||e),false)}})()"""
         main.postDelayed({ web.evaluateJavascript(js, null) }, maxOf(0L, settleUntil - System.currentTimeMillis()))   // after an abort the reader needs its short unwind first
