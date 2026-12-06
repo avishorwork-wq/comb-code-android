@@ -5,11 +5,11 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 gradle :app:installDebug --no-daemon
 adb logcat -c
 set +e
-gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace -Pandroid.testInstrumentationRunnerArguments.class=app.combcode.widget.WidgetSecureTest > out_gradle.log 2>&1
+gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace -Pandroid.testInstrumentationRunnerArguments.class=app.combcode.SizeSweepTest > out_gradle.log 2>&1
 set -e
 mkdir -p out
-mv out_gradle.log out/wsec_gradle.log
-adb logcat -d -s WSEC:I > out/wsec.log || true
+mv out_gradle.log out/size_gradle.log
+adb logcat -d -s SIZE:I > out/size.log || true
 adb logcat -d -s AndroidRuntime:E > out/crash.log || true
-cat out/wsec.log
+cat out/size.log
 exit 0

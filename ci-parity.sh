@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euxo pipefail
+[ -f wsec.flag ] && exec bash ci-wsec.sh
 [ -f updcap.flag ] && exec bash ci-updcap.sh
 export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
 PKG=app.combcode.scanner
