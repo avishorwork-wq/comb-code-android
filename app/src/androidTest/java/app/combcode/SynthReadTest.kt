@@ -38,8 +38,8 @@ class SynthReadTest {
         val rnd = java.util.Random(20261206)
         val al = "abcdefghijklmnopqrstuvwxyz0123456789/.:"
         var n = 0; var read = 0; var wrong = 0; var boxed = 0; var latN = 0
-        for (cw0 in intArrayOf(0, 640, 400)) {
-            val r0 = Native.encode("clean-control-0123456789".toByteArray(), -1, 1, 0, 12)
+        for (cw0 in intArrayOf(640, 640, 0)) for (pl in listOf("https://getcombcode.github.io/secure", "clean-control-0123456789")) {
+            val r0 = Native.encode(pl.toByteArray(), -1, 1, 0, 12)
             if (r0 != null) {
                 val cw = r0[0]; val ch = r0[1]
                 val px = IntArray(cw * ch) { r0[2 + it] or 0xFF000000.toInt() }
@@ -56,7 +56,7 @@ class SynthReadTest {
                 engine!!.decode(frame, ScanPolicy.FULL_BUDGET_MS) { res = it; latch.countDown() }
                 latch.await(20, TimeUnit.SECONDS)
                 val r = res
-                android.util.Log.i("SYNR_CTRL", JSONObject().put("w", cw0).put("src", "${sheet.width}x${sheet.height}").put("read", r != null && r.ok).put("ms", r?.ms ?: -1)
+                android.util.Log.i("SYNR_CTRL", JSONObject().put("pl", pl.length).put("w", cw0).put("src", "${sheet.width}x${sheet.height}").put("read", r != null && r.ok).put("ms", r?.ms ?: -1)
                     .put("err", if (r == null || r.ok) "" else r.json.take(120)).toString())
             }
         }
