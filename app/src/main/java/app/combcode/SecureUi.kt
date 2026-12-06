@@ -50,7 +50,7 @@ fun SigBadge(sig: SigInfo, modifier: Modifier = Modifier, onTap: (() -> Unit)? =
         SigInfo.UNKNOWN -> P.sub to "Signed, tap to trust"
         else -> P.bad to "Not verified"
     }
-    Row(modifier.testTag("sig_badge").clip(RoundedCornerShape(if (sig.name == TrustStore.NAME) 18.dp else 50.dp)).then(if (onTap != null) Modifier.clickable { onTap() } else Modifier).background(c.copy(alpha = 0.14f)).border(1.dp, c.copy(alpha = 0.35f), RoundedCornerShape(if (sig.name == TrustStore.NAME) 18.dp else 50.dp)).padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+    Row(modifier.testTag("sig_badge").clip(RoundedCornerShape(50.dp)).then(if (onTap != null) Modifier.clickable { onTap() } else Modifier).background(c.copy(alpha = 0.14f)).border(1.dp, c.copy(alpha = 0.35f), RoundedCornerShape(50.dp)).padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Canvas(Modifier.size(16.dp)) {
             drawCircle(c)
@@ -69,7 +69,7 @@ fun SigBadge(sig: SigInfo, modifier: Modifier = Modifier, onTap: (() -> Unit)? =
         Spacer(Modifier.width(7.dp))
         Column {
             Text(label, color = c, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            if (sig.fp.isNotEmpty() && sig.name == TrustStore.NAME) Text(sig.fp, color = c.copy(alpha = .7f), fontSize = 11.sp, letterSpacing = 0.4.sp)
+            if (false) Text(sig.fp, color = c.copy(alpha = .7f), fontSize = 11.sp, letterSpacing = 0.4.sp)
         }
     }
 }

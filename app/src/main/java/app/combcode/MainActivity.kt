@@ -872,12 +872,12 @@ fun CreateScreen() {
         }
     }
     val focusMgr = androidx.compose.ui.platform.LocalFocusManager.current
-    Column(Modifier.fillMaxSize().statusBarsPadding().imePadding().pointerInput(Unit) { detectTapGestures { focusMgr.clearFocus() } }.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 22.dp, end = 22.dp, top = 18.dp, bottom = 120.dp)) {
+    val previewBlock: @Composable ColumnScope.(Boolean) -> Unit = { wide ->
         Text("Create", fontSize = 36.sp, fontWeight = FontWeight.Bold, color = P.text, letterSpacing = (-0.5).sp)
         Spacer(Modifier.height(4.dp))
         Text("Turn any text or link into a Comb Code.", fontSize = 15.sp, color = P.sub)
         Spacer(Modifier.height(18.dp))
-        Box(Modifier.align(Alignment.CenterHorizontally).fillMaxWidth(0.72f).aspectRatio(1f).shadow(24.dp, RoundedCornerShape(32.dp), ambientColor = Accent.copy(alpha = 0.25f), spotColor = Accent.copy(alpha = 0.25f)).clip(RoundedCornerShape(32.dp)).background(Color.White), contentAlignment = Alignment.Center) {
+        Box(Modifier.align(Alignment.CenterHorizontally).fillMaxWidth(if (wide) 0.8f else 0.72f).aspectRatio(1f).shadow(24.dp, RoundedCornerShape(32.dp), ambientColor = Accent.copy(alpha = 0.25f), spotColor = Accent.copy(alpha = 0.25f)).clip(RoundedCornerShape(32.dp)).background(Color.White), contentAlignment = Alignment.Center) {
             Crossfade(targetState = bmp, animationSpec = tween(180), label = "codeimg") { b ->
             if (b != null) {
                 val img = b.asImageBitmap()
@@ -893,10 +893,12 @@ fun CreateScreen() {
         Spacer(Modifier.height(16.dp))
         Text("Scan it with any Comb Code reader", color = P.sub2, fontSize = 14.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
         Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(0.72f).align(Alignment.CenterHorizontally), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(if (wide) 0.8f else 0.72f).align(Alignment.CenterHorizontally), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PillButton("Save", primary = true, modifier = Modifier.weight(1f).testTag("create_save")) { bmp?.let { CodeExport.save(cx, it) } }
             PillButton("Share", modifier = Modifier.weight(1f).testTag("create_share")) { bmp?.let { CodeExport.share(cx, it) } }
         }
+    }
+    val formBlock: @Composable ColumnScope.() -> Unit = {
         Spacer(Modifier.height(28.dp))
         SectionLabel("Content")
         SlideChips(Payloads.types.map { it.second }, Payloads.types.indexOfFirst { it.first == ctype }, Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).testTag("type_picker")) { ctype = Payloads.types[it].first }
@@ -943,6 +945,16 @@ fun CreateScreen() {
             }
         }
         androidx.compose.animation.AnimatedVisibility(signOn && keys != null) { if (keys != null) Text("Signed with this device's key  ${Secure.fingerprint(keys.second)}", color = P.sub, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, start = 4.dp).testTag("create_fp")) }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= 720.dp
+        val tap = Modifier.fillMaxSize().statusBarsPadding().imePadding().pointerInput(Unit) { detectTapGestures { focusMgr.clearFocus() } }
+        if (wide) Box(tap, contentAlignment = Alignment.TopCenter) {
+            Row(Modifier.widthIn(max = 1180.dp).fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(36.dp)) {
+                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 28.dp, top = 18.dp, bottom = 120.dp)) { previewBlock(true) }
+                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(end = 28.dp, top = 80.dp, bottom = 120.dp)) { formBlock() }
+            }
+        } else Column(tap.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 22.dp, end = 22.dp, top = 18.dp, bottom = 120.dp)) { previewBlock(false); formBlock() }
     }
 }
 
