@@ -6,7 +6,7 @@ import android.net.Uri
 import android.provider.CalendarContract
 import android.provider.ContactsContract
 
-data class Parsed(val kind: String, val label: String, val title: String, val detail: String, val action: String?, val run: ((Context) -> Unit)?)
+data class Parsed(val kind: String, val label: String, val title: String, val detail: String, val action: String?, val run: ((Context) -> Unit)?, val tone: Int = 0)
 
 object Payloads {
     val types = listOf("text" to "Text or link", "wifi" to "Wi-Fi", "contact" to "Contact", "phone" to "Phone", "sms" to "SMS", "email" to "Email", "geo" to "Location", "event" to "Event")
@@ -76,8 +76,27 @@ object Payloads {
         return Parsed("contact", "Contact", name, listOf(phone, email, org).filter { it.isNotEmpty() }.joinToString("  "), "Add contact", go(i))
     }
 
+    private val ticketRe = Regex("^PRISM-TICKET/1\\r?\\nEXP:(\\d+)(?:\\r?\\n([\\s\\S]*))?$")
+
+    private fun left(ms: Long): String {
+        var s = maxOf(0L, Math.round(ms / 1000.0)); val d = s / 86400; s %= 86400; val h = s / 3600; s %= 3600; val m = s / 60
+        return if (d > 0) "$d d $h h" else if (h > 0) "$h h $m min" else if (m > 0) "$m min" else "under a minute"
+    }
+
+    /** Expiring ticket: "PRISM-TICKET/1", "EXP:<unix seconds>", then the text. Checked against the phone clock. */
+    fun ticket(t: String, nowMs: Long): Parsed? {
+        val m = ticketRe.find(t.trim()) ?: return null
+        val exp = (m.groupValues[1].toLongOrNull() ?: return null) * 1000
+        if (exp / 1000 > 99999999999L) return null
+        val fmt = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(exp))
+        val body = m.groupValues[2].trim()
+        return if (nowMs > exp) Parsed("ticket", "Expired $fmt", body, "The expiry time inside this code has passed, so the reader will not treat it as valid. The content is shown for reference only.", null, null, 2)
+        else Parsed("ticket", "Valid until $fmt", body, "Valid for another ${left(exp - nowMs)}. The expiry time is inside the code itself; the reader checks it against your clock.", null, null, 1)
+    }
+
     fun parse(t0: String): Parsed? {
         val t = t0.trim(); val u = t.uppercase()
+        ticket(t, System.currentTimeMillis())?.let { return it }
         Wifi.parse(t)?.let { w -> return Parsed("wifi", "Wi-Fi network", w.ssid, if (w.sec == "nopass") "Open network" else "Secured (" + w.sec + ")", "Connect", null) }
         if (u.startsWith("TEL:")) { val n = t.substring(4); return Parsed("phone", "Phone number", n, "", "Call", go(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(n))))) }
         if (u.startsWith("SMSTO:") || u.startsWith("SMS:")) {

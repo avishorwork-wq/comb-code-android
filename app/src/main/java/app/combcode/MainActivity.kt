@@ -722,9 +722,9 @@ fun ScanScreen() {
                     PillButton("Scan again", modifier = Modifier.fillMaxWidth()) { result = null; status = "Point at a Comb Code" }
                 } else if (ck == 2 && txt != null && Payloads.parse(txt) != null) {
                     val pp = Payloads.parse(txt)!!
-                    Text(pp.label, color = P.sub, fontSize = 14.sp)
-                    Text(pp.title, color = P.text, fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, modifier = Modifier.testTag("typed_title"))
-                    if (pp.detail.isNotEmpty()) Text(pp.detail, color = P.sub, fontSize = 14.sp, maxLines = 3)
+                    Text(pp.label, color = when (pp.tone) { 1 -> P.good; 2 -> P.bad; else -> P.sub }, fontSize = 14.sp, fontWeight = if (pp.tone != 0) FontWeight.SemiBold else null, modifier = Modifier.testTag("typed_label"))
+                    Text(pp.title, color = P.text, fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold, maxLines = if (pp.kind == "ticket") 6 else 2, modifier = Modifier.testTag("typed_title"))
+                    if (pp.detail.isNotEmpty()) Text(pp.detail, color = P.sub, fontSize = 14.sp, maxLines = if (pp.kind == "ticket") 5 else 3)
                     Spacer(Modifier.height(18.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (pp.action != null) PillButton(pp.action, primary = true, modifier = Modifier.weight(1.5f).testTag("typed_action")) { if (pp.kind == "wifi") Wifi.parse(txt)?.let { connectWifi(it) } else pp.run?.invoke(c) }
