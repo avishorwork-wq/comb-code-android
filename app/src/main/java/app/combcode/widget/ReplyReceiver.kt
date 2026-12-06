@@ -18,7 +18,7 @@ class ReplyReceiver : BroadcastReceiver() {
         val pr = goAsync()
         run {   // replace the "sending" state with a bare silent one so SystemUI releases the row, then cancel
             val nm0 = ctx.getSystemService(NotificationManager::class.java)
-            val n0 = androidx.core.app.NotificationCompat.Builder(ctx, TapActivity.CH).setSmallIcon(android.R.drawable.ic_menu_edit)
+            val n0 = androidx.core.app.NotificationCompat.Builder(ctx, TapActivity.CH).setSmallIcon(app.combcode.R.drawable.ic_stat_comb)
                 .setOnlyAlertOnce(true).setSilent(true).setTimeoutAfter(300L).build()
             nm0.notify(TapActivity.ID, n0)
         }
