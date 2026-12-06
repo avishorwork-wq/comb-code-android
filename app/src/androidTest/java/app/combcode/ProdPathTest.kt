@@ -50,7 +50,7 @@ class ProdPathTest {
                 android.util.Log.i("PROD", JSONObject().put("scene", k).put("expect_read", expRead).put("flat", false).put("lz", lz.toDouble()).put("boxed", false).put("gate_ms", gms).put("rejected", "lattice").put("read", false).put("match", false).put("ms", System.currentTimeMillis() - ts).toString())
                 continue
             }
-            val budget = if (lz < ScanPolicy.LATTICE_MID) minOf(ScanPolicy.MID_BUDGET_MS, ScanPolicy.budget(false, gb != null)) else ScanPolicy.budget(false, gb != null)
+            val budget = if (gb == null && lz < ScanPolicy.LATTICE_MID) minOf(ScanPolicy.MID_BUDGET_MS, ScanPolicy.budget(false, false)) else ScanPolicy.budget(false, gb != null)
             val latch = CountDownLatch(1); var res: ReaderEngine.Result? = null
             engine!!.decode(bmp, budget) { res = it; latch.countDown() }
             latch.await(20, TimeUnit.SECONDS)

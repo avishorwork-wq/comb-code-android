@@ -498,13 +498,16 @@ fun ScanScreen() {
                     // steady state (a code was boxed in the last 400 ms): decode straight away, no gate, no added latency
                     if (System.currentTimeMillis() - lastBoxed < 400) decodeIt(ScanPolicy.budget(true, true))
                     else if (CodeLike.flat(bmp)) { busy.set(false); failN++; status = "Searching..." }   // no detail at all: nothing to read, skip gate and decode
-                    else if (LatticeGate.score(bmp).also { lz = it } < ScanPolicy.LATTICE_REJECT) { busy.set(false); failN++; status = "Searching..." }   // no lattice structure: instant reject
-                    else engine.locateGate(bmp) { gb ->
-                        val now = System.currentTimeMillis()
-                        if (gb != null) lastBoxed = now
-                        if (gb == null && now - lastBlind < 1500) { busy.set(false); failN++; status = "Searching..."; return@locateGate }
-                        if (gb == null) lastBlind = now
-                        decodeIt(if (lz < ScanPolicy.LATTICE_MID) minOf(ScanPolicy.MID_BUDGET_MS, ScanPolicy.budget(false, gb != null)) else ScanPolicy.budget(false, gb != null))
+                    else {
+                        lz = LatticeGate.score(bmp)
+                        engine.locateGate(bmp) { gb ->
+                            val now = System.currentTimeMillis()
+                            if (gb != null) lastBoxed = now
+                            if (gb == null && lz < ScanPolicy.LATTICE_REJECT) { busy.set(false); failN++; status = "Searching..."; return@locateGate }   // no box and no lattice structure: instant reject
+                            if (gb == null && now - lastBlind < 1500) { busy.set(false); failN++; status = "Searching..."; return@locateGate }
+                            if (gb == null) lastBlind = now
+                            decodeIt(if (gb == null && lz < ScanPolicy.LATTICE_MID) minOf(ScanPolicy.MID_BUDGET_MS, ScanPolicy.budget(false, false)) else ScanPolicy.budget(false, gb != null))   // a box from the locator outranks the lattice score
+                        }
                     }
                     // adaptation: after the decode was dispatched, on its own thread, latest-only, and only while reads are failing
                     if (failN > 0 && tuner != null && tuneBusy.compareAndSet(false, true)) tuneExec.execute { try { tuner.onFrame(bmp, bx, false) } finally { tuneBusy.set(false) } }

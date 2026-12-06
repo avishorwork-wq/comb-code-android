@@ -168,21 +168,16 @@ return{read,warm:setup,stop:()=>{if(cancelActive)cancelActive();else dispose();}
 })();
 PrismBoundedWorker.warm().catch(()=>{});
 
-const PrismRoi=(()=>{function bbox(img){const W=img.width,H=img.height,d=img.data;
-const g=Math.max(1,Math.floor(Math.max(W,H)/200)),gw=Math.ceil(W/g),gh=Math.ceil(H/g),N=gw*gh;
-const P=new Uint8Array(N*3),h0=new Int32Array(256),h1=new Int32Array(256),h2=new Int32Array(256);
-for(let y=0,k=0;y<gh;y++)for(let x=0;x<gw;x++,k+=3){const i=((y*g)*W+x*g)*4;const a=d[i],b=d[i+1],c=d[i+2];P[k]=a;P[k+1]=b;P[k+2]=c;h0[a]++;h1[b]++;h2[c]++;}
-const half=N>>1,med=h=>{let s=0;for(let v=0;v<256;v++){s+=h[v];if(s>half)return v}return 255};
-const m0=med(h0),m1=med(h1),m2=med(h2);
-const out=new Uint8Array(N);
-for(let k=0;k<N;k++){if(Math.abs(P[3*k]-m0)+Math.abs(P[3*k+1]-m1)+Math.abs(P[3*k+2]-m2)>90)out[k]=1;}
-const den=new Uint8Array(N);
-for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){if(!out[y*gw+x])continue;
-let n=0;for(let dy=-1;dy<=1;dy++){const yy=y+dy;if(yy<0||yy>=gh)continue;for(let dx=-1;dx<=1;dx++){const xx=x+dx;if(xx>=0&&xx<gw&&out[yy*gw+xx])n++;}}
-if(n>=3)den[y*gw+x]=1;}
-const lab=new Int32Array(N).fill(-1),stk=new Int32Array(N+4);let sizes=[];
-for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){if(!den[y*gw+x]||lab[y*gw+x]>=0)continue;
-const id=sizes.length;let sz=0,sp=0;stk[sp++]=y*gw+x;lab[y*gw+x]=id;
+const PrismRoi=(()=>{function hue(img,B,S,mn,nb){const W=img.width,H=img.height,d=img.data,gw=Math.ceil(W/B),gh=Math.ceil(H/B),sc=new Uint8Array(gw*gh);
+for(let by=0;by<gh;by++)for(let bx=0;bx<gw;bx++){const bins=new Uint8Array(6);let n=0;
+for(let y=by*B;y<Math.min(H,by*B+B);y+=S)for(let x=bx*B;x<Math.min(W,bx*B+B);x+=S){const i=(y*W+x)*4,r=d[i],g=d[i+1],b=d[i+2],mx=Math.max(r,g,b),lo=Math.min(r,g,b);
+if(mx>=60&&lo<=200&&mx-lo>110){let h;const c=mx-lo;if(mx===r)h=((g-b)/c+6)%6;else if(mx===g)h=(b-r)/c+2;else h=(r-g)/c+4;bins[Math.floor(h)%6]++;}}
+for(let k=0;k<6;k++)if(bins[k]>=mn)n++;
+sc[by*gw+bx]=n>=nb?1:0;}
+return{sc,gw,gh};}
+function dil(a,gw,gh){const o=new Uint8Array(a.length);for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){if(!a[y*gw+x])continue;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const xx=x+dx,yy=y+dy;if(xx>=0&&yy>=0&&xx<gw&&yy<gh)o[yy*gw+xx]=1;}}return o;}
+function big(den,gw,gh){const N=gw*gh,lab=new Int32Array(N).fill(-1),stk=new Int32Array(N+4),sizes=[];
+for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){if(!den[y*gw+x]||lab[y*gw+x]>=0)continue;const id=sizes.length;let sz=0,sp=0;stk[sp++]=y*gw+x;lab[y*gw+x]=id;
 while(sp){const p=stk[--sp],cx=p%gw,cy=(p-cx)/gw;sz++;
 if(cx+1<gw&&den[p+1]&&lab[p+1]<0){lab[p+1]=id;stk[sp++]=p+1}
 if(cx-1>=0&&den[p-1]&&lab[p-1]<0){lab[p-1]=id;stk[sp++]=p-1}
@@ -191,17 +186,15 @@ if(cy-1>=0&&den[p-gw]&&lab[p-gw]<0){lab[p-gw]=id;stk[sp++]=p-gw}}
 sizes.push(sz);}
 if(!sizes.length)return null;
 let best=0;for(let i=1;i<sizes.length;i++)if(sizes[i]>sizes[best])best=i;
-if(sizes[best]<16)return null;
 let x0=gw,x1=0,y0=gh,y1=0;
 for(let y=0;y<gh;y++)for(let x=0;x<gw;x++)if(lab[y*gw+x]===best){
 if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}
-let w=(x1-x0+1)*g,h=(y1-y0+1)*g;
-const mg=Math.round(Math.max(w,h)*.25);
-let cx=x0*g+w/2,cy=y0*g+h/2,s=Math.max(w,h)+2*mg;
-let sx=Math.max(0,Math.round(cx-s/2)),sy=Math.max(0,Math.round(cy-s/2));
-let ex=Math.min(W,Math.round(cx+s/2)),ey=Math.min(H,Math.round(cy+s/2));
+return{x0,x1,y0,y1,size:sizes[best]};}
+function box(c,B,W,H,mg,min){if(!c||c.size<min)return null;const w=(c.x1-c.x0+1)*B,h=(c.y1-c.y0+1)*B,m=Math.round(Math.max(w,h)*mg),cx=c.x0*B+w/2,cy=c.y0*B+h/2,s=Math.max(w,h)+2*m,sx=Math.max(0,Math.round(cx-s/2)),sy=Math.max(0,Math.round(cy-s/2)),ex=Math.min(W,Math.round(cx+s/2)),ey=Math.min(H,Math.round(cy+s/2));
 if((ex-sx)*(ey-sy)>0.4*W*H)return null;
 return{sx,sy,w:ex-sx,h:ey-sy};}
+function scan(img,B,S,mn,nb,mg,min){const t=hue(img,B,S,mn,nb);return box(big(dil(t.sc,t.gw,t.gh),t.gw,t.gh),B,img.width,img.height,mg,min);}
+function bbox(img){return scan(img,16,2,2,4,.15,6)||scan(img,8,1,2,3,.2,4);}
 function crop(img,b){const out=new Uint8ClampedArray(b.w*b.h*4);for(let y=0;y<b.h;y++){const si=((b.sy+y)*img.width+b.sx)*4;out.set(img.data.subarray(si,si+b.w*4),y*b.w*4);}return new ImageData(out,b.w,b.h);}
 return{bbox,crop};})();
 function upNN(img,s){const w=img.width,h=img.height,W2=Math.round(w*s),H2=Math.round(h*s),d=img.data;const o2=new Uint8ClampedArray(W2*H2*4);for(let y=0;y<H2;y++){const sy=Math.min(h-1,y/s|0);for(let x=0;x<W2;x++){const sx=Math.min(w-1,x/s|0),pp=(sy*w+sx)*4,q=(y*W2+x)*4;o2[q]=d[pp];o2[q+1]=d[pp+1];o2[q+2]=d[pp+2];o2[q+3]=255;}}return new ImageData(o2,W2,H2);}
