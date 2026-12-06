@@ -137,14 +137,14 @@ class MainActivity : ComponentActivity() {
     private val updater by lazy { com.google.android.play.core.appupdate.AppUpdateManagerFactory.create(this) }
     private val updateLauncher = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult()) { }
 
-    /** Blocking Play update: only for releases marked high priority (4 or 5) in Play. Normal releases update through Play as usual. Silent when offline or Play does not answer. */
+    /** Blocking Play update: shown on launch whenever Play has a newer version. Silent when offline or Play does not answer. */
     private fun checkForUpdate() {
         if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) return
         try {
             updater.appUpdateInfo.addOnSuccessListener { info ->
                 val pending = info.updateAvailability() == com.google.android.play.core.install.model.UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS
                 val newer = info.updateAvailability() == com.google.android.play.core.install.model.UpdateAvailability.UPDATE_AVAILABLE
-                if ((pending || (newer && info.updatePriority() >= 4)) && info.isUpdateTypeAllowed(com.google.android.play.core.install.model.AppUpdateType.IMMEDIATE)) try {
+                if ((pending || newer) && info.isUpdateTypeAllowed(com.google.android.play.core.install.model.AppUpdateType.IMMEDIATE)) try {
                     updater.startUpdateFlowForResult(info, updateLauncher, com.google.android.play.core.appupdate.AppUpdateOptions.newBuilder(com.google.android.play.core.install.model.AppUpdateType.IMMEDIATE).build())
                 } catch (_: Throwable) {}
             }.addOnFailureListener { }
