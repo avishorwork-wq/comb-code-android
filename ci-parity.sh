@@ -16,7 +16,7 @@ gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace -Pandroid.injecte
 set -e
 mkdir -p out
 mv out_gradle.log out/prod_gradle.log
-adb logcat -d -s PROD:I PROD_SUMMARY:I SYNR:I SYNR_SUMMARY:I > out/prod.log || true
+adb logcat -d -s PROD:I PROD_SUMMARY:I SYNR:I SYNR_CTRL:I SYNR_SUMMARY:I > out/prod.log || true
 adb logcat -d -s AndroidRuntime:E chromium:E > out/crash.log || true
 tail -3 out/prod.log
 exit 0
