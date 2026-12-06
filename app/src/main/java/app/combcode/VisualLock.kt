@@ -11,22 +11,31 @@ package app.combcode
  * - Missing detections keep the last confident box for [holdMs].
  * Boxes are [x, y, w, h, frameW, frameH] in frame pixels.
  */
+/**
+ * The seam for the finder overlay. Anything that turns raw detections into the box to display fits here, so a learned
+ * locator can replace [VisualLock] later without touching the screen code. Boxes are [x, y, w, h, frameW, frameH].
+ */
+interface BoxLock {
+    fun update(box: FloatArray?, tMs: Long): FloatArray?
+    fun reset()
+}
+
 class VisualLock(
     private val holdMs: Long = 1000L,
     private val noiseShift: Float = 0.05f,   // centre move below this fraction of the box size is noise
     private val noiseScale: Float = 0.07f,   // size change below this fraction is noise
     private val moveConfirm: Int = 2,
     private val jumpConfirm: Int = 3,
-) {
+) : BoxLock {
     private var held: FloatArray? = null
     private var heldAt = 0L
     private var pend: FloatArray? = null
     private var pendN = 0
 
-    fun reset() { held = null; pend = null; pendN = 0 }
+    override fun reset() { held = null; pend = null; pendN = 0 }
 
     /** [box] is the newest detection or null when the locator found nothing. Returns the box to show, or null. */
-    fun update(box: FloatArray?, tMs: Long): FloatArray? {
+    override fun update(box: FloatArray?, tMs: Long): FloatArray? {
         val h = held
         if (box == null) {
             if (h != null && tMs - heldAt > holdMs) reset()

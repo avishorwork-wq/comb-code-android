@@ -407,7 +407,14 @@ fun ScanScreen() {
     var photoRead by remember { mutableStateOf(false) }
     LaunchedEffect(result) { if (result == null && photoRead) { photoBmp = null; photoRead = false } }
     val tracker = remember { QuadTracker(predict = false) }
-    val visualLock = remember { VisualLock() }
+    val visualLock: BoxLock = remember { VisualLock() }
+    val hostAct = LocalContext.current as? android.app.Activity
+    DisposableEffect(hostAct) {   // the overlay is drawn on every display frame; ask for the panel's top refresh rate while the scanner is open
+        val w = hostAct?.window
+        val top = hostAct?.display?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 0f
+        if (w != null && top > 0f) w.attributes = w.attributes.also { it.preferredRefreshRate = top }
+        onDispose { if (w != null) w.attributes = w.attributes.also { it.preferredRefreshRate = 0f } }
+    }
     LaunchedEffect(boxAt) { kotlinx.coroutines.delay(1100); if (System.currentTimeMillis() - boxAt >= 1050) { box = null; visualLock.reset() } }
     val locating = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     var badRead by remember { mutableStateOf(false) }
