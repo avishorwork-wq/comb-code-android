@@ -196,6 +196,7 @@ private fun decodedBytes(json: String): ByteArray? = try {
  *  STEADY: a code was boxed in the last 400 ms, keep the full budget. BOXED: the locator boxed something (could be a code or texture). BLIND: the locator found nothing. */
 object ScanPolicy {
     const val FULL_BUDGET_MS = 6000L
+    const val STILL_BUDGET_MS = 9000L
     const val BOXED_BUDGET_MS = 2500L
     const val BLIND_BUDGET_MS = 1000L
     /** Lattice score (LatticeGate): below LATTICE_REJECT there is no code structure in the frame, reject at once; below LATTICE_MID the frame gets only a short read budget. */
@@ -578,7 +579,7 @@ fun ScanScreen() {
                 while (!busy.compareAndSet(false, true)) Thread.sleep(30)
                 ui.post {
                     result = null; quad = null; photoRead = false; photoBmp = bmp
-                    eng.decode(bmp, ScanPolicy.FULL_BUDGET_MS) { r ->
+                    eng.decodeStill(bmp, ScanPolicy.STILL_BUDGET_MS) { r ->
                         busy.set(false)
                         if (r.ok) { quad = quadOf(r.json, bmp.width, bmp.height); photoRead = true; result = r.json; status = "Read in ${r.ms} ms" }
                         else android.widget.Toast.makeText(ctxP, "No Comb Code found in that photo", android.widget.Toast.LENGTH_SHORT).show()

@@ -108,7 +108,12 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
     }
 
     /** One frame in flight at a time is the caller's job. Bitmap must be ARGB_8888. */
-    fun decode(bmp: Bitmap, maxMs: Long = 0L, cb: (Result) -> Unit) {
+    fun decode(bmp: Bitmap, maxMs: Long = 0L, cb: (Result) -> Unit) = decodeJs(bmp, maxMs, "read", cb)
+
+    /** Gallery still: same single-flight read, but the reader falls back to tight crops inside the largest bright region when the full frame does not lock. */
+    fun decodeStill(bmp: Bitmap, maxMs: Long = 0L, cb: (Result) -> Unit) = decodeJs(bmp, maxMs, "readStill", cb)
+
+    private fun decodeJs(bmp: Bitmap, maxMs: Long, reader: String, cb: (Result) -> Unit) {
         val buf = ByteBuffer.allocate(bmp.byteCount)
         bmp.copyPixelsToBuffer(buf)
         val w = bmp.width; val h = bmp.height
@@ -119,7 +124,7 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
         val js = """(async()=>{try{
           const r=await fetch('/assets/frame.bin?i=$id');const b=new Uint8ClampedArray(await r.arrayBuffer());
           const img=new ImageData(b,$w,$h);
-          const res=await AsyncPrismReader.read(img);
+          const res=await AsyncPrismReader.$reader(img);
           Android.done($id,JSON.stringify(res,(k,v)=>(v instanceof Uint8Array||v instanceof Uint8ClampedArray)?Array.from(v):v),true);
         }catch(e){Android.done($id,String(e&&e.message||e),false)}})()"""
         main.postDelayed({ web.evaluateJavascript(js, null) }, maxOf(0L, settleUntil - System.currentTimeMillis()))   // after an abort the reader needs its short unwind first
