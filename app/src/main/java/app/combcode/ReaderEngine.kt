@@ -118,8 +118,7 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
      * enlarged until each cell has enough pixels, and read on its own. A photo with no usable area is read whole, as before.
      */
     fun decodePhoto(bmp: Bitmap, totalMs: Long, cb: (Result) -> Unit) {
-        val t0 = System.currentTimeMillis()
-        locateGate(bmp, notify = false) { b ->
+                locateGate(bmp, notify = false) { b ->
             if (b == null) { decodeStill(bmp, totalMs, cb); return@locateGate }
             val m = maxOf(b[2], b[3]) * 0.2f
             val x0 = maxOf(0, (b[0] - m).toInt()); val y0 = maxOf(0, (b[1] - m).toInt())
@@ -135,7 +134,7 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
                     val q = j?.optJSONArray("quad")
                     if (q != null) for (i in 0 until q.length()) { val p = q.getJSONArray(i); p.put(0, x0 + p.getDouble(0) / k); p.put(1, y0 + p.getDouble(1) / k) }
                     cb(Result(true, j?.toString() ?: r.json, r.ms))
-                } else decodeStill(bmp, maxOf(1000L, totalMs - (System.currentTimeMillis() - t0)), cb)
+                } else decodeStill(bmp, totalMs, cb)
             }
         }
     }
