@@ -600,7 +600,7 @@ fun ScanScreen() {
                 while (!busy.compareAndSet(false, true)) Thread.sleep(30)
                 ui.post {
                     result = null; quad = null; photoRead = false; photoBmp = bmp
-                    eng.decodeStill(bmp, ScanPolicy.STILL_BUDGET_MS) { r ->
+                    eng.decodePhoto(bmp, ScanPolicy.STILL_BUDGET_MS) { r ->
                         busy.set(false)
                         if (r.ok) { quad = quadOf(r.json, bmp.width, bmp.height); photoRead = true; result = r.json; status = "Read in ${r.ms} ms" }
                         else android.widget.Toast.makeText(ctxP, "No Comb Code found in that photo", android.widget.Toast.LENGTH_SHORT).show()

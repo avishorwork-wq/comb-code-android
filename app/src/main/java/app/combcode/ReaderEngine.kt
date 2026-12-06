@@ -97,7 +97,7 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
         @JavascriptInterface fun gate(id: Int, fw: Int, fh: Int, sx: Int, sy: Int, bw: Int, bh: Int, ms: Int) {
             val b = if (bw > 0 && bh > 0) floatArrayOf(sx.toFloat(), sy.toFloat(), bw.toFloat(), bh.toFloat(), fw.toFloat(), fh.toFloat()) else null
             val cb = synchronized(gates) { gates.remove(id) }
-            main.post { onBox?.invoke(b); cb?.invoke(b) }
+            main.post { if (gateNotify.remove(id)) onBox?.invoke(b); cb?.invoke(b) }
         }
         @JavascriptInterface fun done(id: Int, json: String, ok: Boolean) {
             val t0 = started.remove(id) ?: 0L
@@ -111,6 +111,35 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
     fun decode(bmp: Bitmap, maxMs: Long = 0L, cb: (Result) -> Unit) = decodeJs(bmp, maxMs, "read", cb)
 
     /** Gallery still: same single-flight read, but the reader falls back to tight crops inside the largest bright region when the full frame does not lock. */
+    private val gateNotify = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<Int, Boolean>())
+
+    /**
+     * A photo is searched in two steps: the locator finds the code area on the whole picture, then that area is cut out,
+     * enlarged until each cell has enough pixels, and read on its own. A photo with no usable area is read whole, as before.
+     */
+    fun decodePhoto(bmp: Bitmap, totalMs: Long, cb: (Result) -> Unit) {
+        val t0 = System.currentTimeMillis()
+        locateGate(bmp, notify = false) { b ->
+            if (b == null) { decodeStill(bmp, totalMs, cb); return@locateGate }
+            val m = maxOf(b[2], b[3]) * 0.2f
+            val x0 = maxOf(0, (b[0] - m).toInt()); val y0 = maxOf(0, (b[1] - m).toInt())
+            val x1 = minOf(bmp.width, (b[0] + b[2] + m).toInt()); val y1 = minOf(bmp.height, (b[1] + b[3] + m).toInt())
+            val cw = x1 - x0; val ch = y1 - y0
+            if (cw < 16 || ch < 16) { decodeStill(bmp, totalMs, cb); return@locateGate }
+            var crop = Bitmap.createBitmap(bmp, x0, y0, cw, ch)
+            val k = (CROP_MIN_SIDE.toFloat() / maxOf(cw, ch)).coerceIn(1f, 4f)
+            if (k > 1f) crop = Bitmap.createScaledBitmap(crop, Math.round(cw * k), Math.round(ch * k), true)
+            decodeStill(crop, minOf(CROP_MS, totalMs)) { r ->
+                if (r.ok) {
+                    val j = try { org.json.JSONObject(r.json) } catch (e: Exception) { null }
+                    val q = j?.optJSONArray("quad")
+                    if (q != null) for (i in 0 until q.length()) { val p = q.getJSONArray(i); p.put(0, x0 + p.getDouble(0) / k); p.put(1, y0 + p.getDouble(1) / k) }
+                    cb(Result(true, j?.toString() ?: r.json, r.ms))
+                } else decodeStill(bmp, maxOf(1000L, totalMs - (System.currentTimeMillis() - t0)), cb)
+            }
+        }
+    }
+
     fun decodeStill(bmp: Bitmap, maxMs: Long = 0L, cb: (Result) -> Unit) = decodeJs(bmp, maxMs, "readStill", cb)
 
     private fun decodeJs(bmp: Bitmap, maxMs: Long, reader: String, cb: (Result) -> Unit) {
@@ -150,12 +179,13 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
     fun evalDebug(js: String, cb: (String) -> Unit) { main.post { web.evaluateJavascript(js) { cb(it ?: "null") } } }
 
     /** Cheap gate before decode: the locator finds the code area (about 20 ms) or says there is none. */
-    fun locateGate(bmp: Bitmap, cb: (FloatArray?) -> Unit) {
+    fun locateGate(bmp: Bitmap, notify: Boolean = true, cb: (FloatArray?) -> Unit) {
         val buf = ByteBuffer.allocate(bmp.byteCount)
         bmp.copyPixelsToBuffer(buf)
         val w = bmp.width; val h = bmp.height
         val id = ids.incrementAndGet()
         synchronized(gates) { gates[id] = cb }
+        if (notify) gateNotify.add(id)
         frame = buf.array()
         val js = """(async()=>{try{
           const t=performance.now();const r=await fetch('/assets/frame.bin?i=$id');const b=new Uint8ClampedArray(await r.arrayBuffer());
@@ -180,4 +210,6 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
     }
 
     fun destroy() { web.destroy(); spare?.web?.destroy(); spare = null }
+
+    private companion object { const val CROP_MIN_SIDE = 900; const val CROP_MS = 3000L }
 }

@@ -92,11 +92,11 @@ class SizeSweepTest {
                 Canvas(img).drawBitmap(scaled, 20 + rnd.nextFloat() * (W - w - 40), 20 + rnd.nextFloat() * (H - hh - 40), null)
                 val codeW = w * cw.toFloat() / (cw + 2 * pad)
                 val latch = CountDownLatch(1); var res: ReaderEngine.Result? = null
-                engine!!.decodeStill(img, ScanPolicy.STILL_BUDGET_MS) { res = it; latch.countDown() }
+                engine!!.decodePhoto(img, ScanPolicy.STILL_BUDGET_MS) { res = it; latch.countDown() }
                 latch.await(40, TimeUnit.SECONDS)
                 val r = res
                 if (r != null && !r.ok && r.json.contains("restarted")) { val t1 = System.currentTimeMillis(); while (engine?.ready != true && System.currentTimeMillis() - t1 < 20000) Thread.sleep(50) }
-                android.util.Log.i("STILL", JSONObject().put("img", "${W}x$H").put("payloadLen", txt.length).put("cols", cw).put("codeW", Math.round(codeW)).put("pctImgW", Math.round(codeW * 1000f / W) / 10.0).put("pxPerCol", Math.round(codeW * 10f / cw) / 10.0)
+                android.util.Log.i("STILL", JSONObject().put("fix", true).put("img", "${W}x$H").put("payloadLen", txt.length).put("cols", cw).put("codeW", Math.round(codeW)).put("pctImgW", Math.round(codeW * 1000f / W) / 10.0).put("pxPerCol", Math.round(codeW * 10f / cw) / 10.0)
                     .put("read", r != null && r.ok && r.json.contains(txt)).put("ms", r?.ms ?: -1).put("err", if (r == null || r.ok) "" else r.json.take(60)).toString())
             }
         }
