@@ -20,10 +20,8 @@ done
 # trust flow: tap chip, confirm, shot
 adb shell am force-stop $PKG
 adb shell am start -n $PKG/app.combcode.MainActivity --es demo_feed "Test" --es demo_secure unknown; sleep 14
-adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb exec-out cat /sdcard/u.xml > out/u1.xml
 adb shell input tap 230 936 ; sleep 2; adb exec-out screencap -p > out/sig_dialog.png
-tap(){ adb shell uiautomator dump /sdcard/u.xml >/dev/null; B=$(adb exec-out cat /sdcard/u.xml | grep -o "text=\"$1\"[^>]*bounds=\"\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]\"" | head -1 | grep -o "\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]" | tr -d '[]' | tr ',' ' '); set -- $B; [ -n "${1:-}" ] && adb shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 )); }
-tap Trust; sleep 2; adb exec-out screencap -p > out/sig_trusted.png
+adb shell input tap 400 858; sleep 2; adb exec-out screencap -p > out/sig_trusted.png
 adb shell cmd uimode night no; sleep 2; adb shell am force-stop $PKG
 adb shell am start -n $PKG/app.combcode.MainActivity --es demo_feed "Test" --es demo_secure unknown; sleep 14
 adb exec-out screencap -p > out/sig_unknown_light.png
