@@ -142,3 +142,24 @@ fun LockGlyph(modifier: Modifier = Modifier, tint: Color = Accent) {
         drawCircle(Color(0xFF151517), w * .06f, Offset(w * .5f, h * .62f))
     }
 }
+
+@Composable
+fun TrustDialog(fp: String, onTrust: () -> Unit, onCancel: () -> Unit) {
+    val P = LocalPal.current
+    androidx.compose.ui.window.Dialog(onDismissRequest = onCancel) {
+        Column(Modifier.testTag("trust_dialog").fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(P.sheet).padding(24.dp)) {
+            Text("Trust this signer?", color = P.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(8.dp))
+            Text("Codes from this key will show as trusted on this phone.", color = P.sub, fontSize = 15.sp)
+            Spacer(Modifier.height(18.dp))
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(P.sheetField).padding(horizontal = 16.dp, vertical = 14.dp), contentAlignment = Alignment.Center) {
+                Text(fp, color = P.text, fontSize = 17.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+            }
+            Spacer(Modifier.height(22.dp))
+            PillButton("Trust", primary = true, modifier = Modifier.fillMaxWidth().testTag("trust_ok"), onClick = onTrust)
+            Spacer(Modifier.height(4.dp))
+            Text("Cancel", color = P.sub, fontSize = 15.sp, fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).clickable(onClick = onCancel).padding(vertical = 12.dp))
+        }
+    }
+}

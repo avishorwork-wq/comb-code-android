@@ -683,9 +683,7 @@ fun ScanScreen() {
                 }
                 val showBadge = reading != null && reading !is Reading.Bad && reading.sig.state != SigInfo.NONE
                 androidx.compose.animation.AnimatedVisibility(showBadge) { Column { Spacer(Modifier.height(12.dp)); reading?.sig?.let { sg -> SigBadge(sg, onTap = if (sg.state == SigInfo.UNKNOWN) ({ trustAsk = sg.fp }) else null) } } }
-                trustAsk?.let { fp -> androidx.compose.material3.AlertDialog(onDismissRequest = { trustAsk = null }, title = { Text("Trust this signer?") }, text = { Text("Codes signed by key $fp will show as trusted on this phone.") },
-                    confirmButton = { androidx.compose.material3.TextButton(onClick = { TrustStore.add(ctxS, fp); trustVer++; trustAsk = null }) { Text("Trust") } },
-                    dismissButton = { androidx.compose.material3.TextButton(onClick = { trustAsk = null }) { Text("Cancel") } }) }
+                trustAsk?.let { fp -> TrustDialog(fp, onTrust = { TrustStore.add(ctxS, fp); trustVer++; trustAsk = null }, onCancel = { trustAsk = null }) }
                 Spacer(Modifier.height(12.dp))
                 val c = LocalContext.current
                 Crossfade(targetState = if (reading != null) cardKey else lastKey, animationSpec = tween(220), label = "cardc") { ck -> Column {
