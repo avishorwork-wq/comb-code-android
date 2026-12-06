@@ -34,6 +34,7 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
     private val pending = HashMap<Int, (Result) -> Unit>()
     private val started = HashMap<Int, Long>()
     private val gates = HashMap<Int, (FloatArray?) -> Unit>()
+    private val multi = HashMap<Int, (List<FloatArray>) -> Unit>()
     val ready: Boolean get() = ::slot.isInitialized && slot.ready
     @Volatile var onBox: ((FloatArray?) -> Unit)? = null
 
@@ -82,6 +83,7 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
         val old = slot
         val cbs = synchronized(pending) { val c = pending.values.toList(); pending.clear(); c }
         synchronized(gates) { gates.clear() }
+        synchronized(multi) { multi.clear() }
         val sp = spare; spare = null
         slot = if (sp != null && sp.ready) sp else build()   // the warm spare takes over at once; otherwise a fresh engine (about 1.2 s)
         Log.i("ENGINE", "restart, spare used=${sp != null && sp.ready}")
@@ -93,6 +95,12 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
         @JavascriptInterface fun box(fw: Int, fh: Int, sx: Int, sy: Int, bw: Int, bh: Int) {
             val b = if (bw > 0 && bh > 0) floatArrayOf(sx.toFloat(), sy.toFloat(), bw.toFloat(), bh.toFloat(), fw.toFloat(), fh.toFloat()) else null
             main.post { onBox?.invoke(b) }
+        }
+        @JavascriptInterface fun gates(id: Int, json: String) {
+            val list = ArrayList<FloatArray>()
+            try { val a = org.json.JSONArray(json); for (i in 0 until a.length()) { val o = a.getJSONObject(i); list.add(floatArrayOf(o.getInt("sx").toFloat(), o.getInt("sy").toFloat(), o.getInt("w").toFloat(), o.getInt("h").toFloat())) } } catch (e: Exception) { }
+            val cb = synchronized(multi) { multi.remove(id) }
+            main.post { cb?.invoke(list) }
         }
         @JavascriptInterface fun gate(id: Int, fw: Int, fh: Int, sx: Int, sy: Int, bw: Int, bh: Int, ms: Int) {
             val b = if (bw > 0 && bh > 0) floatArrayOf(sx.toFloat(), sy.toFloat(), bw.toFloat(), bh.toFloat(), fw.toFloat(), fh.toFloat()) else null
@@ -118,25 +126,44 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
      * enlarged until each cell has enough pixels, and read on its own. A photo with no usable area is read whole, as before.
      */
     fun decodePhoto(bmp: Bitmap, totalMs: Long, cb: (Result) -> Unit) {
-        locateGate(bmp, notify = false) { b ->
-            if (b == null) { decodeStill(bmp, totalMs, cb); return@locateGate }
-            val m = maxOf(b[2], b[3]) * 0.2f
-            val x0 = maxOf(0, (b[0] - m).toInt()); val y0 = maxOf(0, (b[1] - m).toInt())
-            val x1 = minOf(bmp.width, (b[0] + b[2] + m).toInt()); val y1 = minOf(bmp.height, (b[1] + b[3] + m).toInt())
-            val cw = x1 - x0; val ch = y1 - y0
-            if (cw < 16 || ch < 16) { decodeStill(bmp, totalMs, cb); return@locateGate }
-            var crop = Bitmap.createBitmap(bmp, x0, y0, cw, ch)
-            val k = (CROP_MIN_SIDE.toFloat() / maxOf(cw, ch)).coerceIn(1f, 4f)
-            if (k > 1f) crop = Bitmap.createScaledBitmap(crop, Math.round(cw * k), Math.round(ch * k), true)
-            decodeStill(crop, minOf(CROP_MS, totalMs)) { r ->
-                if (r.ok) {
-                    val j = try { org.json.JSONObject(r.json) } catch (e: Exception) { null }
-                    val q = j?.optJSONArray("quad")
-                    if (q != null) for (i in 0 until q.length()) { val p = q.getJSONArray(i); p.put(0, x0 + p.getDouble(0) / k); p.put(1, y0 + p.getDouble(1) / k) }
-                    cb(Result(true, j?.toString() ?: r.json, r.ms))
-                } else decodeStill(bmp, totalMs, cb)
-            }
+        locateMulti(bmp) { boxes -> readCrops(bmp, boxes, 0, totalMs, cb) }
+    }
+
+    /** Tries each located area in turn (a first one with the full crop budget, later ones with a shorter one), then the whole photo. */
+    private fun readCrops(bmp: Bitmap, boxes: List<FloatArray>, at: Int, totalMs: Long, cb: (Result) -> Unit) {
+        if (at >= boxes.size) { decodeStill(bmp, totalMs, cb); return }
+        val b = boxes[at]
+        val m = maxOf(b[2], b[3]) * 0.2f
+        val x0 = maxOf(0, (b[0] - m).toInt()); val y0 = maxOf(0, (b[1] - m).toInt())
+        val x1 = minOf(bmp.width, (b[0] + b[2] + m).toInt()); val y1 = minOf(bmp.height, (b[1] + b[3] + m).toInt())
+        val cw = x1 - x0; val ch = y1 - y0
+        if (cw < 16 || ch < 16) { readCrops(bmp, boxes, at + 1, totalMs, cb); return }
+        var crop = Bitmap.createBitmap(bmp, x0, y0, cw, ch)
+        val k = (CROP_MIN_SIDE.toFloat() / maxOf(cw, ch)).coerceIn(1f, 4f)
+        if (k > 1f) crop = Bitmap.createScaledBitmap(crop, Math.round(cw * k), Math.round(ch * k), true)
+        decodeStill(crop, minOf(if (at == 0) CROP_MS else CROP_NEXT_MS, totalMs)) { r ->
+            if (r.ok) {
+                val j = try { org.json.JSONObject(r.json) } catch (e: Exception) { null }
+                val q = j?.optJSONArray("quad")
+                if (q != null) for (i in 0 until q.length()) { val p = q.getJSONArray(i); p.put(0, x0 + p.getDouble(0) / k); p.put(1, y0 + p.getDouble(1) / k) }
+                cb(Result(true, j?.toString() ?: r.json, r.ms))
+            } else readCrops(bmp, boxes, at + 1, totalMs, cb)
         }
+    }
+
+    /** Candidate code areas at three block sizes (a big code is wider than the finest block grid can see). */
+    private fun locateMulti(bmp: Bitmap, cb: (List<FloatArray>) -> Unit) {
+        val buf = ByteBuffer.allocate(bmp.byteCount)
+        bmp.copyPixelsToBuffer(buf)
+        val w = bmp.width; val h = bmp.height
+        val id = ids.incrementAndGet()
+        synchronized(multi) { multi[id] = cb }
+        frame = buf.array()
+        val js = """(async()=>{try{
+          const r=await fetch('/assets/frame.bin?i=$id');const b=new Uint8ClampedArray(await r.arrayBuffer());
+          Android.gates($id,JSON.stringify(PrismRoi.boxes(new ImageData(b,$w,$h))))
+        }catch(e){Android.gates($id,'[]')}})()"""
+        main.post { web.evaluateJavascript(js, null) }
     }
 
     fun decodeStill(bmp: Bitmap, maxMs: Long = 0L, cb: (Result) -> Unit) = decodeJs(bmp, maxMs, "readStill", cb)
@@ -210,5 +237,5 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
 
     fun destroy() { web.destroy(); spare?.web?.destroy(); spare = null }
 
-    private companion object { const val CROP_MIN_SIDE = 900; const val CROP_MS = 3000L }
+    private companion object { const val CROP_MIN_SIDE = 900; const val CROP_MS = 3000L; const val CROP_NEXT_MS = 1500L }
 }

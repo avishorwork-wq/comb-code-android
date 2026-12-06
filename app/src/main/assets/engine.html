@@ -195,8 +195,10 @@ if((ex-sx)*(ey-sy)>0.4*W*H)return null;
 return{sx,sy,w:ex-sx,h:ey-sy};}
 function scan(img,B,S,mn,nb,mg,min){const t=hue(img,B,S,mn,nb);return box(big(dil(t.sc,t.gw,t.gh),t.gw,t.gh),B,img.width,img.height,mg,min);}
 function bbox(img){return scan(img,16,2,2,4,.15,6)||scan(img,8,1,2,3,.2,4);}
+function boxes(img){const o=[],a=scan(img,16,2,2,4,.15,6)||scan(img,8,1,2,3,.2,4);if(a)o.push(a);
+for(const B of[32,64]){const b=scan(img,B,B/8,2,4,.15,6);if(b&&!o.some(q=>Math.abs(q.sx-b.sx)<q.w*.25&&Math.abs(q.sy-b.sy)<q.h*.25&&Math.abs(q.w-b.w)<q.w*.5))o.push(b);}return o;}
 function crop(img,b){const out=new Uint8ClampedArray(b.w*b.h*4);for(let y=0;y<b.h;y++){const si=((b.sy+y)*img.width+b.sx)*4;out.set(img.data.subarray(si,si+b.w*4),y*b.w*4);}return new ImageData(out,b.w,b.h);}
-return{bbox,crop};})();
+return{bbox,boxes,crop};})();
 function upNN(img,s){const w=img.width,h=img.height,W2=Math.round(w*s),H2=Math.round(h*s),d=img.data;const o2=new Uint8ClampedArray(W2*H2*4);for(let y=0;y<H2;y++){const sy=Math.min(h-1,y/s|0);for(let x=0;x<W2;x++){const sx=Math.min(w-1,x/s|0),pp=(sy*w+sx)*4,q=(y*W2+x)*4;o2[q]=d[pp];o2[q+1]=d[pp+1];o2[q+2]=d[pp+2];o2[q+3]=255;}}return new ImageData(o2,W2,H2);}
 async function roiRead(image,o,initialBox){let b=initialBox;try{if(b===undefined&&image&&image.data)b=PrismRoi.bbox(image);}catch(e){}if(b){try{if(window.__mixMode){const dx=b.sx%2,dy=b.sy%2;b.sx-=dx;b.sy-=dy;b.w+=dx;b.h+=dy;}let c=PrismRoi.crop(image,b);const m=Math.max(c.width,c.height);if(m<400&&!window.__mixMode)c=upNN(c,Math.min(6,400/m));return await PrismBoundedWorker.read(c,o);}catch(e){if(/stopped/.test(e.message))throw e;if(window.__directInitial&&!window.__mixMode&&window.__fastBudget===450&&Math.max(b.w,b.h)<260){const fb=window.__fastBudget;try{window.__mixMode=true;window.__directOnly=true;window.__fastBudget=6000;return await PrismBoundedWorker.read(image,o)}catch(dx){if(/stopped|already/i.test(dx.message||''))throw dx;}finally{window.__mixMode=false;window.__directOnly=false;window.__fastBudget=fb;}}}}return PrismBoundedWorker.read(image,o);}
 const PrismRetry={};
