@@ -42,15 +42,15 @@ val Warn = Color(0xFFFFB84D)
 val Bad = Color(0xFFFF6B63)
 
 @Composable
-fun SigBadge(sig: SigInfo, modifier: Modifier = Modifier) {
+fun SigBadge(sig: SigInfo, modifier: Modifier = Modifier, onTap: (() -> Unit)? = null) {
     if (sig.state == SigInfo.NONE) return
     val P = LocalPal.current
     val (c, label) = when (sig.state) {
-        SigInfo.VERIFIED -> P.good to "Verified by ${sig.name}"
-        SigInfo.UNKNOWN -> P.warn to "Signed, unknown signer"
+        SigInfo.VERIFIED -> P.good to (if (sig.name == "you") "Signed by you" else if (sig.name == TrustStore.NAME) "Trusted signer" else "Verified by ${sig.name}")
+        SigInfo.UNKNOWN -> P.sub to "Signed, tap to trust"
         else -> P.bad to "Not verified"
     }
-    Row(modifier.testTag("sig_badge").clip(RoundedCornerShape(50)).background(c.copy(alpha = 0.14f)).border(1.dp, c.copy(alpha = 0.35f), RoundedCornerShape(50)).padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+    Row(modifier.testTag("sig_badge").clip(RoundedCornerShape(if (sig.name == TrustStore.NAME) 18.dp else 50.dp)).then(if (onTap != null) Modifier.clickable { onTap() } else Modifier).background(c.copy(alpha = 0.14f)).border(1.dp, c.copy(alpha = 0.35f), RoundedCornerShape(if (sig.name == TrustStore.NAME) 18.dp else 50.dp)).padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Canvas(Modifier.size(16.dp)) {
             drawCircle(c)
@@ -69,7 +69,7 @@ fun SigBadge(sig: SigInfo, modifier: Modifier = Modifier) {
         Spacer(Modifier.width(7.dp))
         Column {
             Text(label, color = c, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            if (sig.fp.isNotEmpty() && sig.state != SigInfo.VERIFIED) Text(sig.fp, color = c.copy(alpha = .7f), fontSize = 11.sp, letterSpacing = 0.4.sp)
+            if (sig.fp.isNotEmpty() && sig.name == TrustStore.NAME) Text(sig.fp, color = c.copy(alpha = .7f), fontSize = 11.sp, letterSpacing = 0.4.sp)
         }
     }
 }
@@ -139,5 +139,26 @@ fun LockGlyph(modifier: Modifier = Modifier, tint: Color = Accent) {
         drawRoundRect(tint, Offset(w * .2f, h * .45f), androidx.compose.ui.geometry.Size(w * .6f, h * .4f), androidx.compose.ui.geometry.CornerRadius(w * .1f))
         drawArc(tint, 180f, 180f, false, Offset(w * .3f, h * .14f), androidx.compose.ui.geometry.Size(w * .4f, h * .5f), style = Stroke(sw, cap = StrokeCap.Round))
         drawCircle(Color(0xFF151517), w * .06f, Offset(w * .5f, h * .62f))
+    }
+}
+
+@Composable
+fun TrustDialog(fp: String, onTrust: () -> Unit, onCancel: () -> Unit) {
+    val P = LocalPal.current
+    androidx.compose.ui.window.Dialog(onDismissRequest = onCancel) {
+        Column(Modifier.testTag("trust_dialog").fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(P.sheet).padding(24.dp)) {
+            Text("Trust this signer?", color = P.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(8.dp))
+            Text("Codes from this key will show as trusted on this phone.", color = P.sub, fontSize = 15.sp)
+            Spacer(Modifier.height(18.dp))
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(P.sheetField).padding(horizontal = 16.dp, vertical = 14.dp), contentAlignment = Alignment.Center) {
+                Text(fp, color = P.text, fontSize = 17.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+            }
+            Spacer(Modifier.height(22.dp))
+            PillButton("Trust", primary = true, modifier = Modifier.fillMaxWidth().testTag("trust_ok"), onClick = onTrust)
+            Spacer(Modifier.height(4.dp))
+            Text("Cancel", color = P.sub, fontSize = 15.sp, fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).clickable(onClick = onCancel).padding(vertical = 12.dp))
+        }
     }
 }

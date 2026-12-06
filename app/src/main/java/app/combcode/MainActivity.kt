@@ -352,10 +352,12 @@ object DemoKey {
     val priv = ByteArray(32) { (it * 7 + 11).toByte() }
     val pub: ByteArray by lazy { Secure.p256Keygen(priv) }
     const val PW = "demo1234"
+    var own: Pair<ByteArray, ByteArray>? = null
     fun payload(text: String, kind: String?): ByteArray {
         val raw = text.toByteArray(Charsets.UTF_8)
         return when (kind) {
-            "signed" -> Secure.seal(raw, "", "pbkdf2", priv, pub)
+            "own" -> Secure.seal(raw, "", "pbkdf2", own!!.first, own!!.second)
+            "signed", "unknown" -> Secure.seal(raw, "", "pbkdf2", priv, pub)
             "locked" -> Secure.seal(raw, PW, "argon2id", null, null)
             "locked_signed" -> Secure.seal(raw, PW, "argon2id", priv, pub)
             "tampered" -> Secure.seal(raw, "", "pbkdf2", priv, pub).also { it[6] = (it[6].toInt() xor 1).toByte() }
@@ -444,7 +446,7 @@ fun ScanScreen() {
     var feedCode by remember { mutableStateOf<Bitmap?>(null) }
     var showCode by remember { mutableStateOf(false) }
     if (demoFeed != null) {
-        LaunchedEffect(Unit) { feedBmp = buildFeed(demoFeed, false); feedCode = withContext(kotlinx.coroutines.Dispatchers.Default) { buildFeed(demoFeed, true, demoKind) } }
+        LaunchedEffect(Unit) { feedBmp = buildFeed(demoFeed, false); if (demoKind == "own") DemoKey.own = SigningKey.get(ctx); feedCode = withContext(kotlinx.coroutines.Dispatchers.Default) { buildFeed(demoFeed, true, demoKind) } }
         LaunchedEffect(Unit) { val t0 = withFrameMillis { it }; while (withFrameMillis { it } - t0 < 1800) {}; showCode = true }
     }
     DisposableEffect(Unit) { onDispose { engineRef[0]?.destroy(); engineRef[0] = null } }
@@ -640,10 +642,12 @@ fun ScanScreen() {
             val i = android.content.Intent(android.provider.Settings.ACTION_WIFI_ADD_NETWORKS).putParcelableArrayListExtra(android.provider.Settings.EXTRA_WIFI_NETWORK_LIST, arrayListOf(b.build()))
             try { wifiLauncher.launch(i) } catch (_: Exception) { ctxS.startActivity(android.content.Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)) }
         }
-        val issuers = remember { SecureReader.issuers(ctxS) + (if (demoKind != null) listOf(Issuers.Issuer("Demo Signer", Secure.fingerprint(DemoKey.pub))) else emptyList()) }
+        var trustVer by remember { mutableStateOf(0) }
+        var trustAsk by remember { mutableStateOf<String?>(null) }
+        val issuers = remember(trustVer) { SecureReader.issuers(ctxS) + TrustStore.list(ctxS) + (if (demoKind != null && demoKind != "unknown") listOf(Issuers.Issuer("Demo Signer", Secure.fingerprint(DemoKey.pub))) else emptyList()) }
         var unlocked by remember(result) { mutableStateOf<Reading?>(null) }
         var sheetOpen by remember(result) { mutableStateOf(false) }
-        val base = remember(result) { result?.let { r -> decodedBytes(r)?.let { SecureReader.interpret(it, issuers) } ?: Reading.Plain(decodedText(r) ?: r, SigInfo.none) } }
+        val base = remember(result, trustVer) { result?.let { r -> decodedBytes(r)?.let { SecureReader.interpret(it, issuers) } ?: Reading.Plain(decodedText(r) ?: r, SigInfo.none) } }
         val reading0 = unlocked ?: base
         var held by remember { mutableStateOf<Reading?>(null) }
         if (reading0 != null) held = reading0
@@ -678,7 +682,8 @@ fun ScanScreen() {
                     Text("Rescan", color = P.sub, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { result = null; status = "Point at a Comb Code" }.padding(horizontal = 10.dp, vertical = 6.dp))
                 }
                 val showBadge = reading != null && reading !is Reading.Bad && reading.sig.state != SigInfo.NONE
-                androidx.compose.animation.AnimatedVisibility(showBadge) { Column { Spacer(Modifier.height(12.dp)); reading?.sig?.let { SigBadge(it) } } }
+                androidx.compose.animation.AnimatedVisibility(showBadge) { Column { Spacer(Modifier.height(12.dp)); reading?.sig?.let { sg -> SigBadge(sg, onTap = if (sg.state == SigInfo.UNKNOWN) ({ trustAsk = sg.fp }) else null) } } }
+                trustAsk?.let { fp -> TrustDialog(fp, onTrust = { TrustStore.add(ctxS, fp); trustVer++; trustAsk = null }, onCancel = { trustAsk = null }) }
                 Spacer(Modifier.height(12.dp))
                 val c = LocalContext.current
                 Crossfade(targetState = if (reading != null) cardKey else lastKey, animationSpec = tween(220), label = "cardc") { ck -> Column {
