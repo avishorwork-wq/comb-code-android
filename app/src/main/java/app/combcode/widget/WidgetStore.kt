@@ -52,9 +52,12 @@ object WidgetStore {
         val c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.ENCRYPT_MODE, key())
         return Base64.encodeToString(c.iv + c.doFinal(pw.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)
     }
-    private fun decrypt(s: String?): String? = try {
-        val b = Base64.decode(s ?: return null, Base64.NO_WRAP)
+    private fun decrypt(s: String?): String? {
+        if (s == null) return null
+        return try {
+        val b = Base64.decode(s, Base64.NO_WRAP)
         val c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, b, 0, 12))
         String(c.doFinal(b, 12, b.size - 12), Charsets.UTF_8)
     } catch (e: Exception) { null }
+    }
 }
