@@ -399,7 +399,6 @@ fun ScanScreen() {
     LaunchedEffect(Unit) { if (debuggable) { val e = extras?.getStringExtra("demo_result"); if (e != null) { val t0 = withFrameMillis { it }; while (withFrameMillis { it } - t0 < 2500) {}; result = e } } }
     var box by remember { mutableStateOf<FloatArray?>(null) }
     var boxAt by remember { mutableStateOf(0L) }
-    LaunchedEffect(boxAt) { kotlinx.coroutines.delay(1100); if (System.currentTimeMillis() - boxAt >= 1050) { box = null; visualLock.reset() } }
     val engineRef = remember { arrayOfNulls<ReaderEngine>(1) }
     val camRef = remember { arrayOfNulls<androidx.camera.core.Camera>(1) }
     val tunerRef = remember { arrayOfNulls<CamTuner>(1) }
@@ -409,6 +408,7 @@ fun ScanScreen() {
     LaunchedEffect(result) { if (result == null && photoRead) { photoBmp = null; photoRead = false } }
     val tracker = remember { QuadTracker(predict = false) }
     val visualLock = remember { VisualLock() }
+    LaunchedEffect(boxAt) { kotlinx.coroutines.delay(1100); if (System.currentTimeMillis() - boxAt >= 1050) { box = null; visualLock.reset() } }
     val locating = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     var badRead by remember { mutableStateOf(false) }
     LaunchedEffect(result != null) { if (result == null) { quad = null; tracker.reset() } }
