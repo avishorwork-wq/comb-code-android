@@ -26,14 +26,14 @@ adb shell cmd uimode night no; sleep 2; adb shell am force-stop $PKG
 adb shell am start -n $PKG/app.combcode.MainActivity --es demo_feed "Test" --es demo_secure unknown; sleep 14
 adb exec-out screencap -p > out/sig_unknown_light.png
 adb shell input tap 230 936; sleep 2; adb exec-out screencap -p > out/sig_dialog_light.png
-for sz in 2000x1200 1600x2560; do
-  W=${sz%x*}; H=${sz#*x}
+for sz in 1920x1200 1600x1920; do
+  W=${sz%x*}; H=${sz#*x}; if [ $sz = 1920x1200 ]; then TY=865; else TY=917; fi
   adb shell wm size $sz; adb shell wm density 240; sleep 3
   adb shell cmd uimode night yes; sleep 1
   adb shell am force-stop $PKG
   adb shell am start -n $PKG/app.combcode.MainActivity --es demo_feed "Test" --es demo_secure own; sleep 14
   adb exec-out screencap -p > out/tab_scan_$sz.png
-  adb shell input tap $(( W / 2 + 90 )) $(( H * 94 / 100 )); sleep 3
+  adb shell input tap $(( W / 2 + 90 )) $(( H * ${TY} / 1000 )); sleep 3
   adb exec-out screencap -p > out/tab_create_$sz.png
 done
 adb logcat -d -s AndroidRuntime:E > out/crash.log

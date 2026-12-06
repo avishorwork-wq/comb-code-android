@@ -673,7 +673,7 @@ fun ScanScreen() {
             val dragA by animateFloatAsState(dragY, if (dragY == 0f) spring(0.8f, 400f) else spring(stiffness = 4000f), label = "drag")
             Column(Modifier.testTag("result_card").offset { androidx.compose.ui.unit.IntOffset(0, dragA.toInt()) }.pointerInput(Unit) {
                 detectVerticalDragGestures(onDragEnd = { if (dragY > 160f) { result = null; status = "Point at a Comb Code" }; dragY = 0f }, onDragCancel = { dragY = 0f }) { _, d -> dragY = (dragY + d).coerceAtLeast(0f) }
-            }.fillMaxWidth().padding(16.dp).padding(bottom = 84.dp).clip(RoundedCornerShape(32.dp)).background(P.card).border(1.dp, P.border, RoundedCornerShape(32.dp)).padding(horizontal = 22.dp, vertical = 20.dp).animateContentSize(tween(240, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)))) {
+            }.widthIn(max = 560.dp).fillMaxWidth().padding(16.dp).padding(bottom = 84.dp).clip(RoundedCornerShape(32.dp)).background(P.card).border(1.dp, P.border, RoundedCornerShape(32.dp)).padding(horizontal = 22.dp, vertical = 20.dp).animateContentSize(tween(240, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)))) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Accent))
                     Spacer(Modifier.width(8.dp))
