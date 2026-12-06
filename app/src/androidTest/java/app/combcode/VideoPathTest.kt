@@ -16,12 +16,23 @@ class VideoPathTest {
     @Test fun video() {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val dir = File(ctx.filesDir, "ts/vid")
-        val files = dir.listFiles { f -> f.name.endsWith(".png") }?.sortedBy { it.name } ?: return
+        val files = dir.listFiles { f -> f.name.endsWith(".png") }?.sortedBy { it.name } ?: emptyList()
         var engine: ReaderEngine? = null
         val sc = ActivityScenario.launch(MainActivity::class.java)
         sc.onActivity { a -> engine = ReaderEngine(a, a.findViewById<ViewGroup>(android.R.id.content)) }
         val t0 = System.currentTimeMillis()
         while (engine?.ready != true && System.currentTimeMillis() - t0 < 60000) Thread.sleep(200)
+        run {
+            engine!!.evalDebug("window.__diag=null;" + "(async()=>{const o={w:typeof Worker,hc:navigator.hardwareConcurrency};try{const code=Prism.encode(new TextEncoder().encode('Hello, Comb!'),{ecc:1,mode:0});const c=Prism.render(code,10);const m=30,cv=document.createElement('canvas');cv.width=c.width+2*m;cv.height=c.height+2*m;const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);x.drawImage(c,m,m);const img=x.getImageData(0,0,cv.width,cv.height);o.size=cv.width+'x'+cv.height;let t=performance.now();try{const r=Prism.readImage(img);o.sync=Math.round(performance.now()-t)+'ms '+String(r.text).slice(0,20)}catch(e){o.syncErr=String(e.message).slice(0,60)+' '+Math.round(performance.now()-t)}t=performance.now();try{const r=await AsyncPrismReader.read(img);o.async=Math.round(performance.now()-t)+'ms '+String(r.text).slice(0,20)}catch(e){o.asyncErr=String(e.message).slice(0,60)+' '+Math.round(performance.now()-t)}}catch(e){o.err=String(e.message).slice(0,80)}window.__diag=JSON.stringify(o)})()") { }
+            val d0 = System.currentTimeMillis()
+            while (System.currentTimeMillis() - d0 < 30000) {
+                val l = CountDownLatch(1); var v = "null"
+                engine!!.evalDebug("window.__diag") { v = it; l.countDown() }
+                l.await(2, TimeUnit.SECONDS)
+                if (v != "null") { android.util.Log.i("VIDP_DIAG", v); break }
+                Thread.sleep(500)
+            }
+        }
         fun run(b: Bitmap, budget: Long): ReaderEngine.Result? {
             val l = CountDownLatch(1); var r: ReaderEngine.Result? = null
             engine!!.decode(b, budget) { r = it; l.countDown() }
