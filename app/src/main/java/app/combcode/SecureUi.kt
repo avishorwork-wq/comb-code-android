@@ -47,10 +47,10 @@ fun SigBadge(sig: SigInfo, modifier: Modifier = Modifier, onTap: (() -> Unit)? =
     val P = LocalPal.current
     val (c, label) = when (sig.state) {
         SigInfo.VERIFIED -> P.good to (if (sig.name == "you") "Signed by you" else if (sig.name == TrustStore.NAME) "Trusted signer" else "Verified by ${sig.name}")
-        SigInfo.UNKNOWN -> P.sub to "Signed by another key"
+        SigInfo.UNKNOWN -> P.sub to "Signed, tap to trust"
         else -> P.bad to "Not verified"
     }
-    Row(modifier.testTag("sig_badge").clip(RoundedCornerShape(if (onTap != null || sig.fp.isNotEmpty() && sig.state != SigInfo.VERIFIED) 18.dp else 50.dp)).then(if (onTap != null) Modifier.clickable { onTap() } else Modifier).background(c.copy(alpha = 0.14f)).border(1.dp, c.copy(alpha = 0.35f), RoundedCornerShape(if (onTap != null || sig.fp.isNotEmpty() && sig.state != SigInfo.VERIFIED) 18.dp else 50.dp)).padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+    Row(modifier.testTag("sig_badge").clip(RoundedCornerShape(if (sig.name == TrustStore.NAME) 18.dp else 50.dp)).then(if (onTap != null) Modifier.clickable { onTap() } else Modifier).background(c.copy(alpha = 0.14f)).border(1.dp, c.copy(alpha = 0.35f), RoundedCornerShape(if (sig.name == TrustStore.NAME) 18.dp else 50.dp)).padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Canvas(Modifier.size(16.dp)) {
             drawCircle(c)
@@ -69,8 +69,7 @@ fun SigBadge(sig: SigInfo, modifier: Modifier = Modifier, onTap: (() -> Unit)? =
         Spacer(Modifier.width(7.dp))
         Column {
             Text(label, color = c, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            if (onTap != null) Text("Tap to trust", color = c.copy(alpha = .7f), fontSize = 11.sp)
-            if (sig.fp.isNotEmpty() && (sig.state != SigInfo.VERIFIED || sig.name == TrustStore.NAME)) Text(sig.fp, color = c.copy(alpha = .7f), fontSize = 11.sp, letterSpacing = 0.4.sp)
+            if (sig.fp.isNotEmpty() && sig.name == TrustStore.NAME) Text(sig.fp, color = c.copy(alpha = .7f), fontSize = 11.sp, letterSpacing = 0.4.sp)
         }
     }
 }
