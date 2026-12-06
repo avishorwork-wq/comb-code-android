@@ -399,7 +399,6 @@ fun ScanScreen() {
     LaunchedEffect(Unit) { if (debuggable) { val e = extras?.getStringExtra("demo_result"); if (e != null) { val t0 = withFrameMillis { it }; while (withFrameMillis { it } - t0 < 2500) {}; result = e } } }
     var box by remember { mutableStateOf<FloatArray?>(null) }
     var boxAt by remember { mutableStateOf(0L) }
-    LaunchedEffect(boxAt) { kotlinx.coroutines.delay(700); if (System.currentTimeMillis() - boxAt >= 650) box = null }
     val engineRef = remember { arrayOfNulls<ReaderEngine>(1) }
     val camRef = remember { arrayOfNulls<androidx.camera.core.Camera>(1) }
     val tunerRef = remember { arrayOfNulls<CamTuner>(1) }
@@ -408,6 +407,8 @@ fun ScanScreen() {
     var photoRead by remember { mutableStateOf(false) }
     LaunchedEffect(result) { if (result == null && photoRead) { photoBmp = null; photoRead = false } }
     val tracker = remember { QuadTracker(predict = false) }
+    val visualLock: BoxLock = remember { VisualLock() }
+    LaunchedEffect(boxAt) { kotlinx.coroutines.delay(1100); if (System.currentTimeMillis() - boxAt >= 1050) { box = null; visualLock.reset() } }
     val locating = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     var badRead by remember { mutableStateOf(false) }
     LaunchedEffect(result != null) { if (result == null) { quad = null; tracker.reset() } }
@@ -437,7 +438,7 @@ fun ScanScreen() {
             AndroidView(modifier = Modifier.size(1.dp), factory = { c ->
                 val root = android.widget.FrameLayout(c)
                 val engine = ReaderEngine(c, root); engineRef[0] = engine
-                engine.onBox = { b -> locating.set(false); if (b != null) { box = b; boxAt = System.currentTimeMillis(); if (result != null && tracker.active) tracker.update(b, System.nanoTime() / 1000000)?.let { quad = it } } }
+                engine.onBox = { b -> locating.set(false); val hb = visualLock.update(b, System.currentTimeMillis()); if (hb == null) { if (b == null) box = null } else { box = hb; if (b != null) boxAt = System.currentTimeMillis(); if (result != null && tracker.active) tracker.update(hb, System.nanoTime() / 1000000)?.let { quad = it } } }
                 val h = android.os.Handler(android.os.Looper.getMainLooper())
                 val loop = object : Runnable { override fun run() {
                     val bm = if (showCode) feedCode else null
@@ -454,7 +455,7 @@ fun ScanScreen() {
             val pv = PreviewView(c).apply { implementationMode = PreviewView.ImplementationMode.PERFORMANCE; scaleType = PreviewView.ScaleType.FILL_CENTER }
             root.addView(pv, android.widget.FrameLayout.LayoutParams(-1, -1))
             val engine = ReaderEngine(c, root); engineRef[0] = engine
-            engine.onBox = { b -> locating.set(false); if (b != null) { box = b; boxAt = System.currentTimeMillis(); if (result != null && tracker.active) tracker.update(b, System.nanoTime() / 1000000)?.let { quad = it } } }
+            engine.onBox = { b -> locating.set(false); val hb = visualLock.update(b, System.currentTimeMillis()); if (hb == null) { if (b == null) box = null } else { box = hb; if (b != null) boxAt = System.currentTimeMillis(); if (result != null && tracker.active) tracker.update(hb, System.nanoTime() / 1000000)?.let { quad = it } } }
             val fut = ProcessCameraProvider.getInstance(c)
             fut.addListener({
                 val p = fut.get()
@@ -772,7 +773,7 @@ fun Reticle(locked: Boolean, box: FloatArray?, quad: FloatArray?, bad: Boolean =
             t[0] = tl; t[1] = tt; t[2] = tr; t[3] = tt; t[4] = tr; t[5] = tb; t[6] = tl; t[7] = tb
         }
     }
-    val spec: FiniteAnimationSpec<Float> = if (tracked) spring(0.55f, 650f) else spring(0.9f, 220f)
+    val spec: FiniteAnimationSpec<Float> = if (tracked) tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing) else spring(0.9f, 220f)
     val jit by animateFloatAsState(if (tracked) 0f else 1f, tween(250), label = "jit")
     val a = List(8) { animateFloatAsState(t[it], spec, label = "p$it").value }
     val col by animateColorAsState(if (bad) Bad else if (locked) Accent else Color.White.copy(alpha = if (tracked) 1f else 0.78f), tween(180), label = "c")

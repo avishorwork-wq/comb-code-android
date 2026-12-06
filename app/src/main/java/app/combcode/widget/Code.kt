@@ -17,8 +17,9 @@ object Code {
     fun render(text: String): Bitmap? = renderCells(text)?.bmp
 
     /** Same picture as before, plus the exact hexagon cell centres (from the encoder's lattice: x = sqrt3 (i + .5 + .5 (j&1)), y = 1 + 1.5 j, radius 1). */
-    fun renderCells(text: String): Rendered? {
-        val raw = text.take(1500).toByteArray(Charsets.UTF_8)
+    fun renderCells(text: String): Rendered? = renderCells(text.take(1500).toByteArray(Charsets.UTF_8))
+
+    fun renderCells(raw: ByteArray): Rendered? {
         val r = Native.encode(raw, -1, 1, 0, 12) ?: return null
         val cw = r[0]; val ch = r[1]
         val code = Bitmap.createBitmap(IntArray(cw * ch) { r[2 + it] or 0xFF000000.toInt() }, cw, ch, Bitmap.Config.ARGB_8888)
@@ -46,7 +47,11 @@ object Code {
         }
         return Rendered(out, cx, cy, (rImg * s).toFloat())
     }
-    private fun f(ctx: Context) = File(ctx.filesDir, "current.png")
-    fun load(ctx: Context): Bitmap = (if (f(ctx).exists()) BitmapFactory.decodeFile(f(ctx).path) else null) ?: render(DEFAULT)!!.also { save(ctx, it) }
-    fun save(ctx: Context, b: Bitmap) { f(ctx).outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+    /** Each widget keeps its own picture; id 0 is the original single widget. */
+    private fun f(ctx: Context, id: Int) = File(ctx.filesDir, if (id == 0) "current.png" else "widget_$id.png")
+    fun load(ctx: Context, id: Int = 0): Bitmap = (if (f(ctx, id).exists()) BitmapFactory.decodeFile(f(ctx, id).path) else null)
+        ?: (if (id != 0 && f(ctx, 0).exists()) BitmapFactory.decodeFile(f(ctx, 0).path) else null)
+        ?: render(DEFAULT)!!.also { save(ctx, it, id) }
+    fun save(ctx: Context, b: Bitmap, id: Int = 0) { f(ctx, id).outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+    fun delete(ctx: Context, id: Int) { f(ctx, id).delete() }
 }
