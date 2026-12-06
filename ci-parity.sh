@@ -12,11 +12,11 @@ adb shell "run-as $PKG sh -c 'mkdir -p files/ts && cp -r /data/local/tmp/ts/. fi
 adb shell "run-as $PKG ls files/ts | head -5"
 adb logcat -c
 set +e
-gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true -Pandroid.testInstrumentationRunnerArguments.class=app.combcode.ProdPathTest > out_gradle.log 2>&1
+gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true -Pandroid.testInstrumentationRunnerArguments.class=app.combcode.ProdPathTest,app.combcode.SynthReadTest > out_gradle.log 2>&1
 set -e
 mkdir -p out
 mv out_gradle.log out/prod_gradle.log
-adb logcat -d -s PROD:I PROD_SUMMARY:I > out/prod.log || true
+adb logcat -d -s PROD:I PROD_SUMMARY:I SYNR:I SYNR_SUMMARY:I > out/prod.log || true
 adb logcat -d -s AndroidRuntime:E chromium:E > out/crash.log || true
 tail -3 out/prod.log
 exit 0
