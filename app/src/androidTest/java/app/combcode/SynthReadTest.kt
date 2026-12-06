@@ -38,6 +38,22 @@ class SynthReadTest {
         val rnd = java.util.Random(20261206)
         val al = "abcdefghijklmnopqrstuvwxyz0123456789/.:"
         var n = 0; var read = 0; var wrong = 0; var boxed = 0; var latN = 0
+        run {
+            val r0 = Native.encode("clean-control-0123456789".toByteArray(), -1, 1, 0, 12)
+            if (r0 != null) {
+                val cw = r0[0]; val ch = r0[1]
+                val px = IntArray(cw * ch) { r0[2 + it] or 0xFF000000.toInt() }
+                val code = Bitmap.createBitmap(px, cw, ch, Bitmap.Config.ARGB_8888)
+                val sheet = Bitmap.createBitmap(cw + 56, ch + 56, Bitmap.Config.ARGB_8888)
+                val cs = Canvas(sheet); cs.drawColor(Color.WHITE); cs.drawBitmap(code, 28f, 28f, null)
+                val latch = CountDownLatch(1); var res: ReaderEngine.Result? = null
+                engine!!.decode(sheet, ScanPolicy.FULL_BUDGET_MS) { res = it; latch.countDown() }
+                latch.await(20, TimeUnit.SECONDS)
+                val r = res
+                android.util.Log.i("SYNR_CTRL", JSONObject().put("read", r != null && r.ok).put("ms", r?.ms ?: -1)
+                    .put("err", if (r == null || r.ok) "" else r.json.take(120)).toString())
+            }
+        }
         for (bgKind in 0..1) for (w in intArrayOf(150, 250, 350, 500, 700)) for (rep in 0..2) {
             var txt = ""; val len = 10 + rnd.nextInt(30)
             for (i in 0 until len) txt += al[rnd.nextInt(al.length)]
@@ -79,7 +95,8 @@ class SynthReadTest {
             if (got && !match) wrong++
             val stopped = r != null && !r.ok && r.json.contains("restarted")
             if (stopped) { val t1 = System.currentTimeMillis(); while (engine?.ready != true && System.currentTimeMillis() - t1 < 20000) Thread.sleep(50) }
-            android.util.Log.i("SYNR", JSONObject().put("bg", bgKind).put("w", w).put("lz", lz.toDouble()).put("boxed", gb != null).put("budget", budget).put("read", got).put("match", match).put("cut", stopped).put("ms", System.currentTimeMillis() - ts).toString())
+            android.util.Log.i("SYNR", JSONObject().put("bg", bgKind).put("w", w).put("lz", lz.toDouble()).put("boxed", gb != null).put("budget", budget).put("read", got).put("match", match).put("cut", stopped)
+                .put("err", if (r == null || r.ok) "" else r!!.json.take(100)).put("ms", System.currentTimeMillis() - ts).toString())
         }
         android.util.Log.i("SYNR_SUMMARY", JSONObject().put("scenes", n).put("reads", read).put("wrong", wrong).put("boxed", boxed).put("lattice_rejects", latN).toString())
         sc.close()
