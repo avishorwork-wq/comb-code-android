@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euxo pipefail
+[ -f tkt.flag ] && exec bash ci-tkt.sh
 [ -f wsec.flag ] && exec bash ci-wsec.sh
 [ -f updcap.flag ] && exec bash ci-updcap.sh
 [ -f signcap.flag ] && exec bash ci-signcap.sh
