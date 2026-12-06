@@ -50,7 +50,7 @@ fun SigBadge(sig: SigInfo, modifier: Modifier = Modifier, onTap: (() -> Unit)? =
         SigInfo.UNKNOWN -> P.sub to "Signed by another key"
         else -> P.bad to "Not verified"
     }
-    Row(modifier.testTag("sig_badge").clip(RoundedCornerShape(50)).then(if (onTap != null) Modifier.clickable { onTap() } else Modifier).background(c.copy(alpha = 0.14f)).border(1.dp, c.copy(alpha = 0.35f), RoundedCornerShape(50)).padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+    Row(modifier.testTag("sig_badge").clip(RoundedCornerShape(if (onTap != null || sig.fp.isNotEmpty() && sig.state != SigInfo.VERIFIED) 18.dp else 50.dp)).then(if (onTap != null) Modifier.clickable { onTap() } else Modifier).background(c.copy(alpha = 0.14f)).border(1.dp, c.copy(alpha = 0.35f), RoundedCornerShape(if (onTap != null || sig.fp.isNotEmpty() && sig.state != SigInfo.VERIFIED) 18.dp else 50.dp)).padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Canvas(Modifier.size(16.dp)) {
             drawCircle(c)

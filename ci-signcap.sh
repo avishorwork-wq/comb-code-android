@@ -21,6 +21,6 @@ done
 adb shell am force-stop $PKG
 adb shell am start -n $PKG/app.combcode.MainActivity --es demo_feed "Test" --es demo_secure unknown; sleep 14
 adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb exec-out cat /sdcard/u.xml > out/u1.xml
-adb shell input tap 200 330 ; sleep 2; adb exec-out screencap -p > out/sig_dialog.png
+adb shell input tap 250 890 ; sleep 2; adb exec-out screencap -p > out/sig_dialog.png
 adb logcat -d -s AndroidRuntime:E > out/crash.log
 exit 0
