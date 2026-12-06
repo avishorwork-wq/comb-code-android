@@ -42,15 +42,15 @@ val Warn = Color(0xFFFFB84D)
 val Bad = Color(0xFFFF6B63)
 
 @Composable
-fun SigBadge(sig: SigInfo, modifier: Modifier = Modifier) {
+fun SigBadge(sig: SigInfo, modifier: Modifier = Modifier, onTap: (() -> Unit)? = null) {
     if (sig.state == SigInfo.NONE) return
     val P = LocalPal.current
     val (c, label) = when (sig.state) {
-        SigInfo.VERIFIED -> P.good to "Verified by ${sig.name}"
-        SigInfo.UNKNOWN -> P.warn to "Signed, unknown signer"
+        SigInfo.VERIFIED -> P.good to (if (sig.name == "you") "Signed by you" else if (sig.name == TrustStore.NAME) "Trusted signer" else "Verified by ${sig.name}")
+        SigInfo.UNKNOWN -> P.sub to "Signed by another key"
         else -> P.bad to "Not verified"
     }
-    Row(modifier.testTag("sig_badge").clip(RoundedCornerShape(50)).background(c.copy(alpha = 0.14f)).border(1.dp, c.copy(alpha = 0.35f), RoundedCornerShape(50)).padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+    Row(modifier.testTag("sig_badge").clip(RoundedCornerShape(50)).then(if (onTap != null) Modifier.clickable { onTap() } else Modifier).background(c.copy(alpha = 0.14f)).border(1.dp, c.copy(alpha = 0.35f), RoundedCornerShape(50)).padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Canvas(Modifier.size(16.dp)) {
             drawCircle(c)
@@ -69,7 +69,8 @@ fun SigBadge(sig: SigInfo, modifier: Modifier = Modifier) {
         Spacer(Modifier.width(7.dp))
         Column {
             Text(label, color = c, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            if (sig.fp.isNotEmpty() && sig.state != SigInfo.VERIFIED) Text(sig.fp, color = c.copy(alpha = .7f), fontSize = 11.sp, letterSpacing = 0.4.sp)
+            if (onTap != null) Text("Tap to trust", color = c.copy(alpha = .7f), fontSize = 11.sp)
+            if (sig.fp.isNotEmpty() && (sig.state != SigInfo.VERIFIED || sig.name == TrustStore.NAME)) Text(sig.fp, color = c.copy(alpha = .7f), fontSize = 11.sp, letterSpacing = 0.4.sp)
         }
     }
 }
