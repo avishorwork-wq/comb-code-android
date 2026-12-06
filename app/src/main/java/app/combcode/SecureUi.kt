@@ -1,5 +1,6 @@
 package app.combcode
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -43,10 +44,11 @@ val Bad = Color(0xFFFF6B63)
 @Composable
 fun SigBadge(sig: SigInfo, modifier: Modifier = Modifier) {
     if (sig.state == SigInfo.NONE) return
+    val P = LocalPal.current
     val (c, label) = when (sig.state) {
-        SigInfo.VERIFIED -> Good to "Verified by ${sig.name}"
-        SigInfo.UNKNOWN -> Warn to "Signed, unknown signer"
-        else -> Bad to "Not verified"
+        SigInfo.VERIFIED -> P.good to "Verified by ${sig.name}"
+        SigInfo.UNKNOWN -> P.warn to "Signed, unknown signer"
+        else -> P.bad to "Not verified"
     }
     Row(modifier.testTag("sig_badge").clip(RoundedCornerShape(50)).background(c.copy(alpha = 0.14f)).border(1.dp, c.copy(alpha = 0.35f), RoundedCornerShape(50)).padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
@@ -97,15 +99,16 @@ fun PasswordSheet(locked: Reading.Locked, issuers: List<Issuers.Issuer>, onOpen:
             } else { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onOpen(r) }
         }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = Color(0xFF151517), contentColor = Color.White,
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp), dragHandle = { BottomSheetDefaults.DragHandle(color = Color(0x55FFFFFF)) }) {
+    val P = LocalPal.current
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = P.sheet, contentColor = P.text,
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp), dragHandle = { BottomSheetDefaults.DragHandle(color = P.sub2.copy(alpha = 0.5f)) }) {
         Column(Modifier.fillMaxWidth().testTag("pw_sheet").padding(horizontal = 24.dp).padding(bottom = 28.dp).navigationBarsPadding().imePadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 LockGlyph(Modifier.size(40.dp))
                 Spacer(Modifier.width(14.dp))
                 Column {
-                    Text("Locked Comb Code", fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp)
-                    Text("Enter the password to open it", fontSize = 14.sp, color = Color(0xFF9FA0A8))
+                    Text("Locked Comb Code", color = P.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp)
+                    Text("Enter the password to open it", fontSize = 14.sp, color = P.sub)
                 }
             }
             if (locked.sig.state != SigInfo.NONE) { Spacer(Modifier.height(14.dp)); SigBadge(locked.sig) }
@@ -114,13 +117,16 @@ fun PasswordSheet(locked: Reading.Locked, issuers: List<Issuers.Issuer>, onOpen:
                 singleLine = true, placeholder = { Text("Password") }, isError = err != null, shape = RoundedCornerShape(18.dp),
                 visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { submit() }),
-                trailingIcon = { Text(if (show) "Hide" else "Show", color = Color(0xFF9FA0A8), fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { show = !show }.padding(horizontal = 12.dp, vertical = 8.dp)) },
-                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Accent, unfocusedBorderColor = Color(0x33FFFFFF), errorBorderColor = Bad, cursorColor = Accent, focusedContainerColor = Color(0xFF1B1B1E), unfocusedContainerColor = Color(0xFF1B1B1E), errorContainerColor = Color(0xFF1B1B1E)))
-            Box(Modifier.heightIn(min = 26.dp).padding(top = 8.dp)) { if (err != null) Text(err!!, color = Bad, fontSize = 13.sp, modifier = Modifier.testTag("pw_error")) }
+                trailingIcon = { Text(if (show) "Hide" else "Show", color = P.sub, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { show = !show }.padding(horizontal = 12.dp, vertical = 8.dp)) },
+                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Accent, unfocusedBorderColor = P.border, errorBorderColor = P.bad, cursorColor = P.accentText, focusedContainerColor = P.sheetField, unfocusedContainerColor = P.sheetField, errorContainerColor = P.sheetField, focusedTextColor = P.text, unfocusedTextColor = P.text, errorTextColor = P.text))
+            var lastErr by remember { mutableStateOf("") }
+            if (err != null) lastErr = err!!
+            Box(Modifier.heightIn(min = 26.dp).padding(top = 8.dp)) { androidx.compose.animation.AnimatedVisibility(err != null, enter = androidx.compose.animation.fadeIn(tween(200)) + androidx.compose.animation.slideInVertically(tween(220)) { -it / 2 }, exit = androidx.compose.animation.fadeOut(tween(160))) { Text(lastErr, color = P.bad, fontSize = 13.sp, modifier = Modifier.testTag("pw_error")) } }
             Spacer(Modifier.height(6.dp))
-            Box(Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(50)).background(if (pw.isEmpty() && !busy) Color(0xFF2A2A2E) else Accent).clickable(enabled = !busy) { submit() }.testTag("pw_unlock"), contentAlignment = Alignment.Center) {
+            val ubg by animateColorAsState(if (pw.isEmpty() && !busy) P.btn else if (P.dark) Accent else LightAccent, tween(200), label = "ubg")
+            Box(Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(50)).background(ubg).clickable(enabled = !busy) { submit() }.testTag("pw_unlock"), contentAlignment = Alignment.Center) {
                 if (busy) Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(20.dp), color = Color.Black, strokeWidth = 2.5.dp); Spacer(Modifier.width(10.dp)); Text("Unlocking", color = Color.Black, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
-                else Text("Unlock", color = if (pw.isEmpty()) Color(0xFF7C7D85) else Color.Black, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                else Text("Unlock", color = if (pw.isEmpty()) P.sub2 else Color.Black, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
             }
         }
     }

@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.Handler
+import android.util.Log
 import android.os.Looper
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
@@ -20,23 +21,30 @@ import java.util.concurrent.atomic.AtomicInteger
 /** Invisible compute engine: the current Comb reader running in Chrome's V8 (JIT, WASM, workers).
  *  It never shows anything. The UI and camera are fully native. */
 @SuppressLint("SetJavaScriptEnabled")
-class ReaderEngine(private val ctx: Context, parent: ViewGroup) {
+class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
     data class Result(val ok: Boolean, val json: String, val ms: Long)
 
     private val main = Handler(Looper.getMainLooper())
-    private val web: WebView
+    private class Slot(val web: WebView) { @Volatile var ready = false }
+    private lateinit var slot: Slot
+    private var spare: Slot? = null
+    private val web: WebView get() = slot.web
     private var frame: ByteArray = ByteArray(0)
     private val ids = AtomicInteger()
     private val pending = HashMap<Int, (Result) -> Unit>()
     private val started = HashMap<Int, Long>()
-    @Volatile var ready = false
+    private val gates = HashMap<Int, (FloatArray?) -> Unit>()
+    val ready: Boolean get() = ::slot.isInitialized && slot.ready
     @Volatile var onBox: ((FloatArray?) -> Unit)? = null
 
     private val loader = WebViewAssetLoader.Builder()
         .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(ctx)).build()
 
-    init {
-        web = WebView(ctx).apply {
+    init { slot = build() }
+
+    private fun build(): Slot {
+        val holder = arrayOfNulls<Slot>(1)
+        val w = WebView(ctx).apply {
             layoutParams = ViewGroup.LayoutParams(1, 1)
             alpha = 0f
             settings.javaScriptEnabled = true
@@ -56,18 +64,40 @@ class ReaderEngine(private val ctx: Context, parent: ViewGroup) {
                     return resp
                 }
                 override fun onPageFinished(v: WebView, url: String) {
-                    v.evaluateJavascript("typeof AsyncPrismReader") { r -> if (r?.contains("object") == true) { ready = true } }
+                    v.evaluateJavascript("typeof AsyncPrismReader") { r -> if (r?.contains("object") == true) {
+                        holder[0]?.ready = true
+                        v.evaluateJavascript("try{PrismBoundedWorker.warm()}catch(e){}", null)
+                        if (holder[0] === slot && spare == null) main.postDelayed({ if (spare == null && holder[0] === slot) spare = build() }, 1500)   // warm spare for instant failover
+                    } }
                 }
             }
             loadUrl("https://appassets.androidplatform.net/assets/engine.html")
         }
-        parent.addView(web)
+        parent.addView(w)
+        return Slot(w).also { holder[0] = it }
+    }
+
+    /** Hard cancel: the reader's script cannot be interrupted from outside (it blocks its own thread), so drop the whole engine and start a fresh one. Pending frames fail at once. */
+    fun restart() {
+        val old = slot
+        val cbs = synchronized(pending) { val c = pending.values.toList(); pending.clear(); c }
+        synchronized(gates) { gates.clear() }
+        val sp = spare; spare = null
+        slot = if (sp != null && sp.ready) sp else build()   // the warm spare takes over at once; otherwise a fresh engine (about 1.2 s)
+        Log.i("ENGINE", "restart, spare used=${sp != null && sp.ready}")
+        main.post { parent.removeView(old.web); old.web.destroy(); cbs.forEach { it(Result(false, "Read stopped: engine restarted", 0)) } }
+        main.postDelayed({ if (spare == null && slot.ready) spare = build() }, 800)
     }
 
     private inner class Bridge {
         @JavascriptInterface fun box(fw: Int, fh: Int, sx: Int, sy: Int, bw: Int, bh: Int) {
             val b = if (bw > 0 && bh > 0) floatArrayOf(sx.toFloat(), sy.toFloat(), bw.toFloat(), bh.toFloat(), fw.toFloat(), fh.toFloat()) else null
             main.post { onBox?.invoke(b) }
+        }
+        @JavascriptInterface fun gate(id: Int, fw: Int, fh: Int, sx: Int, sy: Int, bw: Int, bh: Int, ms: Int) {
+            val b = if (bw > 0 && bh > 0) floatArrayOf(sx.toFloat(), sy.toFloat(), bw.toFloat(), bh.toFloat(), fw.toFloat(), fh.toFloat()) else null
+            val cb = synchronized(gates) { gates.remove(id) }
+            main.post { onBox?.invoke(b); cb?.invoke(b) }
         }
         @JavascriptInterface fun done(id: Int, json: String, ok: Boolean) {
             val t0 = started.remove(id) ?: 0L
@@ -78,7 +108,12 @@ class ReaderEngine(private val ctx: Context, parent: ViewGroup) {
     }
 
     /** One frame in flight at a time is the caller's job. Bitmap must be ARGB_8888. */
-    fun decode(bmp: Bitmap, cb: (Result) -> Unit) {
+    fun decode(bmp: Bitmap, maxMs: Long = 0L, cb: (Result) -> Unit) = decodeJs(bmp, maxMs, "read", cb)
+
+    /** Gallery still: same single-flight read, but the reader falls back to tight crops inside the largest bright region when the full frame does not lock. */
+    fun decodeStill(bmp: Bitmap, maxMs: Long = 0L, cb: (Result) -> Unit) = decodeJs(bmp, maxMs, "readStill", cb)
+
+    private fun decodeJs(bmp: Bitmap, maxMs: Long, reader: String, cb: (Result) -> Unit) {
         val buf = ByteBuffer.allocate(bmp.byteCount)
         bmp.copyPixelsToBuffer(buf)
         val w = bmp.width; val h = bmp.height
@@ -89,9 +124,44 @@ class ReaderEngine(private val ctx: Context, parent: ViewGroup) {
         val js = """(async()=>{try{
           const r=await fetch('/assets/frame.bin?i=$id');const b=new Uint8ClampedArray(await r.arrayBuffer());
           const img=new ImageData(b,$w,$h);
-          const res=await AsyncPrismReader.read(img);
+          let res=null;
+          try{globalThis.PrismFastDeadline=performance.now()+${minOf(if (maxMs > 0) maxMs else 2000L, 2000L)};res=Prism.readImage(img)}catch(e){res=null}finally{globalThis.PrismFastDeadline=1/0}
+          if(!res)res=await AsyncPrismReader.$reader(img);
           Android.done($id,JSON.stringify(res,(k,v)=>(v instanceof Uint8Array||v instanceof Uint8ClampedArray)?Array.from(v):v),true);
         }catch(e){Android.done($id,String(e&&e.message||e),false)}})()"""
+        main.postDelayed({ web.evaluateJavascript(js, null) }, maxOf(0L, settleUntil - System.currentTimeMillis()))   // after an abort the reader needs its short unwind first
+        // watchdog: a frame that does not read within maxMs is stopped inside the reader, so the next frame is never stuck behind it
+        if (maxMs > 0) main.postDelayed({
+            if (synchronized(pending) { pending.containsKey(id) }) {
+                abort(); Log.i("ENGINE", "slow frame $id aborted")
+                // the reader normally answers within a few ms of the abort; only if it stays silent is the whole engine replaced
+                main.postDelayed({ if (synchronized(pending) { pending.containsKey(id) }) { restart(); Log.i("ENGINE", "frame $id: abort not answered, engine restarted") } }, 400)
+            }
+        }, maxMs)
+    }
+
+    /** Stops the read in flight without replacing the engine: ends the reader's worker and trips its time cap so every further attempt of this frame fails at once. The reader's read-state flags are cleared 120 ms later (the aborted attempt has unwound by then) and a fresh worker is warmed. */
+    @Volatile private var settleUntil = 0L
+    fun abort() {
+        settleUntil = System.currentTimeMillis() + 150
+        main.post { web.evaluateJavascript("if(window.__overallCap147){window.__overallCap147=1;try{PrismBoundedWorker.stop()}catch(e){}};setTimeout(function(){window.__overallCap147=0;window.__reentry=false;try{PrismBoundedWorker.warm()}catch(e){}},120)", null) }
+    }
+
+    fun evalDebug(js: String, cb: (String) -> Unit) { main.post { web.evaluateJavascript(js) { cb(it ?: "null") } } }
+
+    /** Cheap gate before decode: the locator finds the code area (about 20 ms) or says there is none. */
+    fun locateGate(bmp: Bitmap, cb: (FloatArray?) -> Unit) {
+        val buf = ByteBuffer.allocate(bmp.byteCount)
+        bmp.copyPixelsToBuffer(buf)
+        val w = bmp.width; val h = bmp.height
+        val id = ids.incrementAndGet()
+        synchronized(gates) { gates[id] = cb }
+        frame = buf.array()
+        val js = """(async()=>{try{
+          const t=performance.now();const r=await fetch('/assets/frame.bin?i=$id');const b=new Uint8ClampedArray(await r.arrayBuffer());
+          const bb=PrismRoi.bbox(new ImageData(b,$w,$h));const ms=Math.round(performance.now()-t);
+          if(bb)Android.gate($id,$w,$h,bb.sx,bb.sy,bb.w,bb.h,ms);else Android.gate($id,$w,$h,0,0,0,0,ms)
+        }catch(e){Android.gate($id,$w,$h,0,0,0,0,0)}})()"""
         main.post { web.evaluateJavascript(js, null) }
     }
 
@@ -109,5 +179,5 @@ class ReaderEngine(private val ctx: Context, parent: ViewGroup) {
         main.post { web.evaluateJavascript(js, null) }
     }
 
-    fun destroy() { web.destroy() }
+    fun destroy() { web.destroy(); spare?.web?.destroy(); spare = null }
 }
