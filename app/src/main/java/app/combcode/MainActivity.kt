@@ -411,7 +411,7 @@ fun ScanScreen() {
     val hostAct = LocalContext.current as? android.app.Activity
     DisposableEffect(hostAct) {   // the overlay is drawn on every display frame; ask for the panel's top refresh rate while the scanner is open
         val w = hostAct?.window
-        val top = hostAct?.display?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 0f
+        val top = if (android.os.Build.VERSION.SDK_INT >= 30) hostAct?.display?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 0f else 0f
         if (w != null && top > 0f) w.attributes = w.attributes.also { it.preferredRefreshRate = top }
         onDispose { if (w != null) w.attributes = w.attributes.also { it.preferredRefreshRate = 0f } }
     }
