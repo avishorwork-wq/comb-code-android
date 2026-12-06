@@ -79,7 +79,7 @@ class SizeSweepTest {
         val rnd = java.util.Random(11)
         for ((W, H) in listOf(4000 to 3000, 1600 to 1200)) {
             val bg = busy(rnd, W, H)
-            for (txt in listOf("Test", "https://getcombcode.github.io/")) for (frac in doubleArrayOf(0.02, 0.03, 0.05, 0.08, 0.12, 0.2, 0.35)) {
+            for (txt in listOf("Test", "https://getcombcode.github.io/")) for (frac in doubleArrayOf(0.02, 0.03, 0.05, 0.08, 0.11, 0.14, 0.2, 0.35)) {
                 val r0 = Native.encode(txt.toByteArray(), -1, 1, 0, 12) ?: continue
                 val cw = r0[0]; val ch = r0[1]
                 val code = Bitmap.createBitmap(IntArray(cw * ch) { r0[2 + it] or 0xFF000000.toInt() }, cw, ch, Bitmap.Config.ARGB_8888)
@@ -97,7 +97,7 @@ class SizeSweepTest {
                 val r = res
                 if (r != null && !r.ok && r.json.contains("restarted")) { val t1 = System.currentTimeMillis(); while (engine?.ready != true && System.currentTimeMillis() - t1 < 20000) Thread.sleep(50) }
                 android.util.Log.i("STILL", JSONObject().put("fix", true).put("img", "${W}x$H").put("payloadLen", txt.length).put("cols", cw).put("codeW", Math.round(codeW)).put("pctImgW", Math.round(codeW * 1000f / W) / 10.0).put("pxPerCol", Math.round(codeW * 10f / cw) / 10.0)
-                    .put("read", r != null && r.ok && r.json.contains(txt)).put("ms", r?.ms ?: -1).put("err", if (r == null || r.ok) "" else r.json.take(60)).toString())
+                    .put("read", r != null && r.ok && r.json.replace("\\/", "/").contains(txt)).put("ms", r?.ms ?: -1).put("err", if (r == null || r.ok) "" else r.json.take(60)).toString())
             }
         }
         sc.close()
