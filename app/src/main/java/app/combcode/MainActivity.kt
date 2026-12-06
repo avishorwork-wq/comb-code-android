@@ -431,7 +431,7 @@ fun ScanScreen() {
     LaunchedEffect(boxAt) { kotlinx.coroutines.delay(1100); if (System.currentTimeMillis() - boxAt >= 1050) { box = null; visualLock.reset() } }
     val locating = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     var badRead by remember { mutableStateOf(false) }
-    LaunchedEffect(result != null) { if (result == null) { quad = null; tracker.reset() } }
+    LaunchedEffect(result != null) { if (result == null) { quad = null; tracker.reset(); engineRef[0]?.trackStop() } }
     var tapPt by remember { mutableStateOf<Offset?>(null) }
     val tapAnim = remember { Animatable(0f) }
     LaunchedEffect(tapPt) { if (tapPt != null) { tapAnim.snapTo(0f); tapAnim.animateTo(1f, tween(450, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))); delay(300); tapAnim.animateTo(2f, tween(200)); tapPt = null } }
@@ -501,7 +501,14 @@ fun ScanScreen() {
                         val rot0 = img.imageInfo.rotationDegrees
                         var b0 = img.toBitmap(); img.close()
                         if (rot0 != 0) { val m = android.graphics.Matrix().apply { postRotate(rot0.toFloat()) }; b0 = Bitmap.createBitmap(b0, 0, 0, b0.width, b0.height, m, false) }
-                        engine.locate(b0); return@setAnalyzer
+                        engine.track(b0) { q, lost ->
+                            locating.set(false)
+                            if (result != null && tracker.active) {
+                                if (q != null) quad = FloatArray(10).also { for (i in 0..7) it[i] = q[i]; it[8] = b0.width.toFloat(); it[9] = b0.height.toFloat() }
+                                else if (lost) { quad = null; box = null }
+                            }
+                        }
+                        return@setAnalyzer
                     }
                     if (!engine.ready || !busy.compareAndSet(false, true)) { img.close(); return@setAnalyzer }
                     val rot = img.imageInfo.rotationDegrees
@@ -514,7 +521,7 @@ fun ScanScreen() {
                         engine.decode(bmp, budgetMs) { r ->
                             if (!r.ok) failN++ else failN = 0
                             busy.set(false)
-                            if (r.ok) { quad = quadOf(r.json, bmp.width, bmp.height); quad?.let { tracker.start(it) }; result = r.json; status = "Read in ${r.ms} ms" } else status = "Searching... (${r.json.take(40)})"
+                            if (r.ok) { quad = quadOf(r.json, bmp.width, bmp.height); quad?.let { tracker.start(it) }; engine.trackStart(r.json); result = r.json; status = "Read in ${r.ms} ms" } else status = "Searching... (${r.json.take(40)})"
                         }
                     }
                     // steady state (a code was boxed in the last 400 ms): decode straight away, no gate, no added latency

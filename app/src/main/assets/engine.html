@@ -199,6 +199,24 @@ function boxes(img){const o=[],a=scan(img,16,2,2,4,.15,6)||scan(img,8,1,2,3,.2,4
 for(const B of[32,64]){const b=scan(img,B,B/8,2,4,.15,6);if(b&&!o.some(q=>Math.abs(q.sx-b.sx)<q.w*.25&&Math.abs(q.sy-b.sy)<q.h*.25&&Math.abs(q.w-b.w)<q.w*.5))o.push(b);}return o;}
 function crop(img,b){const out=new Uint8ClampedArray(b.w*b.h*4);for(let y=0;y<b.h;y++){const si=((b.sy+y)*img.width+b.sx)*4;out.set(img.data.subarray(si,si+b.w*4),y*b.w*4);}return new ImageData(out,b.w,b.h);}
 return{bbox,boxes,crop};})();
+const PrismTrack=(()=>{let st=null;const TH=.45,LOSS=5;
+const bb=q=>{const xs=q.map(p=>p[0]),ys=q.map(p=>p[1]),x0=Math.min(...xs),y0=Math.min(...ys);return{sx:x0,sy:y0,w:Math.max(...xs)-x0,h:Math.max(...ys)-y0};};
+function refit(f,l,mode,q0){let q=q0.map(p=>p.slice()),h=Prism.homography(Prism.corners(l),q),white=Prism.whiteBalance(f,h,l);
+const sc=r=>r.cost,radius=Math.hypot(q[1][0]-q[0][0],q[1][1]-q[0][1])/l.W;let step=radius,best=sc(Prism.hypothesisScore(f,h,l,mode,white,false));
+for(;step>radius*.03;step*=.5){for(let pass=0;pass<2;pass++){let ch=false;for(let i=0;i<4;i++)for(let j=0;j<2;j++){const v=q[i][j];let win=v;for(const sg of[-1,1]){q[i][j]=v+sg*step;const hh=Prism.homography(Prism.corners(l),q),c=sc(Prism.hypothesisScore(f,hh,l,mode,white,false));if(c<best){best=c;win=q[i][j];h=hh;ch=true;}}q[i][j]=win;}if(!ch)break;}}
+const fin=Prism.hypothesisScore(f,h,l,mode,Prism.whiteBalance(f,h,l),false);return{q,score:fin.score};}
+function start(r){try{const q=r.quad.map(p=>[p[0],p[1]]),size=r.header.size,mode=r.header.mode;st={size,mode,l:Prism.layout(size),q,box:bb(q),bad:0};}catch(e){st=null;}}
+function stop(){st=null;}
+function step(img){if(!st)return null;const f=Prism.frame(img),l=st.l;let q0=st.q;
+try{const pb=st.box,cs=PrismRoi.boxes(img);let bc=null,bd=1e9;for(const c of cs){const d=Math.hypot(c.sx+c.w/2-pb.sx-pb.w/2,c.sy+c.h/2-pb.sy-pb.h/2)/pb.w+Math.abs(Math.log(c.w/pb.w));if(d<bd){bd=d;bc=c;}}
+if(bc&&bd<1.2){const dx=bc.sx+bc.w/2-pb.sx-pb.w/2,dy=bc.sy+bc.h/2-pb.sy-pb.h/2;q0=q0.map(p=>[p[0]+dx,p[1]+dy]);st.box=bc;}}catch(e){}
+let rf=null,re=0;try{rf=refit(f,l,st.mode,q0);}catch(e){}
+let sc=rf?rf.score:0;
+if(sc<TH){let best=null;try{for(const quad of Prism.detect(f))for(let rot=0;rot<4;rot++){const q=quad.map((_,i)=>quad[(i+rot)%4]);let hh;try{hh=Prism.homography(Prism.corners(l),q);}catch(e){continue;}const w2=Prism.whiteBalance(f,hh,l),s=Prism.hypothesisScore(f,hh,l,st.mode,w2,true);if(!best||s.score>best.s.score)best={q,s};}}catch(e){}
+if(best&&best.s.score>=.4){try{const r2=refit(f,l,st.mode,best.q);if(r2.score>sc){rf=r2;sc=r2.score;re=1;}}catch(e){}}}
+if(sc>=TH){st.q=rf.q;st.box=bb(rf.q);st.bad=0;return{q:rf.q,lost:0,score:sc,reacq:re};}
+st.bad++;return{q:st.bad>=LOSS?null:st.q,lost:st.bad>=LOSS?1:0,score:sc,reacq:0};}
+return{start,stop,step};})();
 function upNN(img,s){const w=img.width,h=img.height,W2=Math.round(w*s),H2=Math.round(h*s),d=img.data;const o2=new Uint8ClampedArray(W2*H2*4);for(let y=0;y<H2;y++){const sy=Math.min(h-1,y/s|0);for(let x=0;x<W2;x++){const sx=Math.min(w-1,x/s|0),pp=(sy*w+sx)*4,q=(y*W2+x)*4;o2[q]=d[pp];o2[q+1]=d[pp+1];o2[q+2]=d[pp+2];o2[q+3]=255;}}return new ImageData(o2,W2,H2);}
 async function roiRead(image,o,initialBox){let b=initialBox;try{if(b===undefined&&image&&image.data)b=PrismRoi.bbox(image);}catch(e){}if(b){try{if(window.__mixMode){const dx=b.sx%2,dy=b.sy%2;b.sx-=dx;b.sy-=dy;b.w+=dx;b.h+=dy;}let c=PrismRoi.crop(image,b);const m=Math.max(c.width,c.height);if(m<400&&!window.__mixMode)c=upNN(c,Math.min(6,400/m));return await PrismBoundedWorker.read(c,o);}catch(e){if(/stopped/.test(e.message))throw e;if(window.__directInitial&&!window.__mixMode&&window.__fastBudget===450&&Math.max(b.w,b.h)<260){const fb=window.__fastBudget;try{window.__mixMode=true;window.__directOnly=true;window.__fastBudget=6000;return await PrismBoundedWorker.read(image,o)}catch(dx){if(/stopped|already/i.test(dx.message||''))throw dx;}finally{window.__mixMode=false;window.__directOnly=false;window.__fastBudget=fb;}}}}return PrismBoundedWorker.read(image,o);}
 const PrismRetry={};

@@ -34,6 +34,7 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
     private val pending = HashMap<Int, (Result) -> Unit>()
     private val started = HashMap<Int, Long>()
     private val gates = HashMap<Int, (FloatArray?) -> Unit>()
+    private val trackCbs = HashMap<Int, (FloatArray?, Boolean) -> Unit>()
     private val multi = HashMap<Int, (List<FloatArray>) -> Unit>()
     val ready: Boolean get() = ::slot.isInitialized && slot.ready
     @Volatile var onBox: ((FloatArray?) -> Unit)? = null
@@ -84,6 +85,7 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
         val cbs = synchronized(pending) { val c = pending.values.toList(); pending.clear(); c }
         synchronized(gates) { gates.clear() }
         synchronized(multi) { multi.clear() }
+        synchronized(trackCbs) { trackCbs.clear() }
         val sp = spare; spare = null
         slot = if (sp != null && sp.ready) sp else build()   // the warm spare takes over at once; otherwise a fresh engine (about 1.2 s)
         Log.i("ENGINE", "restart, spare used=${sp != null && sp.ready}")
@@ -95,6 +97,12 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
         @JavascriptInterface fun box(fw: Int, fh: Int, sx: Int, sy: Int, bw: Int, bh: Int) {
             val b = if (bw > 0 && bh > 0) floatArrayOf(sx.toFloat(), sy.toFloat(), bw.toFloat(), bh.toFloat(), fw.toFloat(), fh.toFloat()) else null
             main.post { onBox?.invoke(b) }
+        }
+        @JavascriptInterface fun tracked(id: Int, json: String) {
+            val cb = synchronized(trackCbs) { trackCbs.remove(id) }
+            var q: FloatArray? = null; var lost = false
+            try { val o = org.json.JSONObject(json); lost = o.optInt("lost") == 1; val a = o.optJSONArray("q"); if (a != null && a.length() == 4) q = FloatArray(8).also { for (i in 0..3) { val p = a.getJSONArray(i); it[2 * i] = p.getDouble(0).toFloat(); it[2 * i + 1] = p.getDouble(1).toFloat() } } } catch (e: Exception) { }
+            main.post { cb?.invoke(q, lost) }
         }
         @JavascriptInterface fun gates(id: Int, json: String) {
             val list = ArrayList<FloatArray>()
@@ -149,6 +157,25 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
                 cb(Result(true, j?.toString() ?: r.json, r.ms))
             } else readCrops(bmp, boxes, at + 1, totalMs, cb)
         }
+    }
+
+    /** Starts following a code that was just read: the quad and header of the read result. */
+    fun trackStart(json: String) { main.post { web.evaluateJavascript("try{PrismTrack.start($json)}catch(e){}", null) } }
+    fun trackStop() { main.post { web.evaluateJavascript("try{PrismTrack.stop()}catch(e){}", null) } }
+
+    /** One tracking step on a camera frame while a result card is up: re-fits the four corners from the last quad (rotation and tilt included), re-finds the code if the fit is lost. Calls back with the new quad (8 coords) or null, and whether the code is lost. */
+    fun track(bmp: Bitmap, cb: (FloatArray?, Boolean) -> Unit) {
+        val buf = ByteBuffer.allocate(bmp.byteCount)
+        bmp.copyPixelsToBuffer(buf)
+        val w = bmp.width; val h = bmp.height
+        val id = ids.incrementAndGet()
+        synchronized(trackCbs) { trackCbs[id] = cb }
+        frame = buf.array()
+        val js = """(async()=>{try{
+          const r=await fetch('/assets/frame.bin?i=$id');const b=new Uint8ClampedArray(await r.arrayBuffer());
+          const o=PrismTrack.step(new ImageData(b,$w,$h));Android.tracked($id,JSON.stringify(o||{q:null,lost:0}))
+        }catch(e){Android.tracked($id,'{}')}})()"""
+        main.post { web.evaluateJavascript(js, null) }
     }
 
     /** Candidate code areas at three block sizes (a big code is wider than the finest block grid can see). */
