@@ -64,11 +64,11 @@ class SynthReadTest {
             engine!!.locateGate(bmp) { gb = it; gl.countDown() }
             gl.await(5, TimeUnit.SECONDS)
             if (gb != null) boxed++
-            if (gb == null && lz < ScanPolicy.LATTICE_REJECT) {
+            if (lz < ScanPolicy.LATTICE_REJECT) {
                 latN++
                 android.util.Log.i("SYNR", JSONObject().put("bg", bgKind).put("w", w).put("lz", lz.toDouble()).put("boxed", false).put("rejected", "lattice").put("read", false).put("ms", System.currentTimeMillis() - ts).toString()); continue
             }
-            val budget = if (gb == null && lz < ScanPolicy.LATTICE_MID) minOf(ScanPolicy.MID_BUDGET_MS, ScanPolicy.budget(false, false)) else ScanPolicy.budget(false, gb != null)
+            val budget = if (lz < ScanPolicy.LATTICE_MID) minOf(ScanPolicy.MID_BUDGET_MS, ScanPolicy.budget(false, gb != null)) else ScanPolicy.budget(false, gb != null)
             val latch = CountDownLatch(1); var res: ReaderEngine.Result? = null
             engine!!.decode(bmp, budget) { res = it; latch.countDown() }
             latch.await(20, TimeUnit.SECONDS)
