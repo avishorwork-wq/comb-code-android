@@ -137,16 +137,22 @@ class MainActivity : ComponentActivity() {
     private val updater by lazy { com.google.android.play.core.appupdate.AppUpdateManagerFactory.create(this) }
     private val updateLauncher = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult()) { }
 
-    /** Blocking Play update: shown on launch whenever Play has a newer version. Silent when offline or Play does not answer. */
+    /** Asks Play whether this install is behind and how urgent the release is. The update screen is ours; Play's flow runs only when its button is tapped. Silent when offline or Play does not answer. */
     private fun checkForUpdate() {
         if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) return
         try {
             updater.appUpdateInfo.addOnSuccessListener { info ->
                 val pending = info.updateAvailability() == com.google.android.play.core.install.model.UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS
                 val newer = info.updateAvailability() == com.google.android.play.core.install.model.UpdateAvailability.UPDATE_AVAILABLE
-                if ((pending || newer) && info.isUpdateTypeAllowed(com.google.android.play.core.install.model.AppUpdateType.IMMEDIATE)) try {
-                    updater.startUpdateFlowForResult(info, updateLauncher, com.google.android.play.core.appupdate.AppUpdateOptions.newBuilder(com.google.android.play.core.install.model.AppUpdateType.IMMEDIATE).build())
-                } catch (_: Throwable) {}
+                UpdateGate.start = {
+                    var started = false
+                    if (info.isUpdateTypeAllowed(com.google.android.play.core.install.model.AppUpdateType.IMMEDIATE)) try {
+                        updater.startUpdateFlowForResult(info, updateLauncher, com.google.android.play.core.appupdate.AppUpdateOptions.newBuilder(com.google.android.play.core.install.model.AppUpdateType.IMMEDIATE).build()); started = true
+                    } catch (_: Throwable) {}
+                    if (!started) openPlayListing(this)
+                }
+                UpdateGate.critical.value = info.updatePriority() >= 5
+                UpdateGate.behind.value = pending || newer
             }.addOnFailureListener { }
         } catch (_: Throwable) {}
     }
@@ -214,6 +220,19 @@ private fun hexPath(cx: Float, cy: Float, r: Float): androidx.compose.ui.graphic
     close()
 }
 
+/** Whether Play says this install is behind, and whether the release is marked critical (in-app update priority 5). */
+object UpdateGate {
+    val behind = mutableStateOf(false)
+    val critical = mutableStateOf(false)
+    var start: () -> Unit = {}
+}
+
+fun openPlayListing(ctx: android.content.Context) {
+    val id = ctx.packageName
+    try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=$id")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    catch (_: Throwable) { try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/apps/details?id=$id")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Throwable) {} }
+}
+
 /** Optional picture above the text: drop update_art.png into res/drawable-nodpi to show it. Nothing is shown without it. */
 @Composable
 fun UpdateArt(modifier: Modifier = Modifier) {
@@ -270,11 +289,7 @@ fun UpdateRequiredScreen() {
         Spacer(Modifier.height(12.dp))
         Text("This version of Comb Code is out of date. Update to keep scanning and creating codes.", color = P.sub, fontSize = 16.sp, lineHeight = 22.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Spacer(Modifier.height(28.dp))
-        HexButton("Update on Play Store", Modifier.fillMaxWidth()) {
-            val id = ctx.packageName
-            try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=$id")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            catch (_: Throwable) { try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/apps/details?id=$id")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Throwable) {} }
-        }
+        HexButton("Update on Play Store", Modifier.fillMaxWidth()) { if (UpdateGate.behind.value) UpdateGate.start() else openPlayListing(ctx) }
     }
 }
 
@@ -294,8 +309,11 @@ fun App() {
     val ctxU = androidx.compose.ui.platform.LocalContext.current
     val myVersion = remember { try { androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(ctxU.packageManager.getPackageInfo(ctxU.packageName, 0)).toInt() } catch (_: Throwable) { Int.MAX_VALUE } }
     LaunchedEffect(Unit) { if ((ctxU.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) (ctxU as? android.app.Activity)?.intent?.getIntExtra("demo_min", -1)?.takeIf { it >= 0 }?.let { TuneConfig.minVersion.intValue = it } }
-    val mustUpdate = TuneConfig.minVersion.intValue > myVersion
-    androidx.activity.compose.BackHandler(enabled = mustUpdate) { }
+    LaunchedEffect(Unit) { if ((ctxU.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) (ctxU as? android.app.Activity)?.intent?.getStringExtra("demo_behind")?.let { UpdateGate.behind.value = true; UpdateGate.critical.value = it == "critical" } }
+    var softDismissed by remember { mutableStateOf(false) }
+    val critical = TuneConfig.minVersion.intValue > myVersion || (UpdateGate.behind.value && UpdateGate.critical.value)
+    val mustUpdate = critical || (UpdateGate.behind.value && !softDismissed)
+    androidx.activity.compose.BackHandler(enabled = mustUpdate) { if (!critical) softDismissed = true }
     SideEffect { (view0.context as? android.app.Activity)?.window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view0).isAppearanceLightStatusBars = (tab == 1 && !P.dark) } }
     Box(Modifier.fillMaxSize().background(P.bg).graphicsLayer { alpha = appAlpha; scaleX = appScale; scaleY = appScale }) {
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = (1f - p / 0.35f).coerceIn(0f, 1f) }) { if (!mustUpdate) ScanScreen() }
