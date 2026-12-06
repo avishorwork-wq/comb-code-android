@@ -9,7 +9,7 @@ gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace -Pandroid.testIns
 set -e
 mkdir -p out
 mv out_gradle.log out/size_gradle.log
-adb logcat -d -s SIZE:I > out/size.log || true
+adb logcat -d -s SIZE:I STILL:I > out/size.log || true
 adb logcat -d -s AndroidRuntime:E > out/crash.log || true
 cat out/size.log
 exit 0

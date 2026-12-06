@@ -55,4 +55,51 @@ class SizeSweepTest {
         }
         sc.close()
     }
+
+    private fun busy(rnd: java.util.Random, w: Int, h: Int): Bitmap {
+        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b); c.drawColor(Color.rgb(90 + rnd.nextInt(80), 90 + rnd.nextInt(80), 90 + rnd.nextInt(80)))
+        val p = android.graphics.Paint()
+        val n = w * h / 3500
+        for (i in 0 until n) {
+            p.color = Color.HSVToColor(floatArrayOf(rnd.nextFloat() * 360f, 0.45f + rnd.nextFloat() * 0.55f, 0.25f + rnd.nextFloat() * 0.75f))
+            val x = rnd.nextFloat() * w; val y = rnd.nextFloat() * h; val r = w / 160f + rnd.nextFloat() * w / 14f
+            if (rnd.nextBoolean()) c.drawCircle(x, y, r, p) else c.drawRect(x, y, x + r * 2, y + r * 1.5f, p)
+        }
+        return b
+    }
+
+    /** The upload path: the whole photo goes to decodeStill (sync read capped at 2 s, then the async still reader), no gates. */
+    @Test fun still() {
+        var engine: ReaderEngine? = null
+        val sc = ActivityScenario.launch(MainActivity::class.java)
+        sc.onActivity { a -> engine = ReaderEngine(a, a.findViewById<ViewGroup>(android.R.id.content)) }
+        val t0 = System.currentTimeMillis()
+        while (engine?.ready != true && System.currentTimeMillis() - t0 < 60000) Thread.sleep(200)
+        val rnd = java.util.Random(11)
+        for ((W, H) in listOf(4000 to 3000, 1600 to 1200)) {
+            val bg = busy(rnd, W, H)
+            for (txt in listOf("Test", "https://getcombcode.github.io/")) for (frac in doubleArrayOf(0.02, 0.03, 0.05, 0.08, 0.12, 0.2, 0.35)) {
+                val r0 = Native.encode(txt.toByteArray(), -1, 1, 0, 12) ?: continue
+                val cw = r0[0]; val ch = r0[1]
+                val code = Bitmap.createBitmap(IntArray(cw * ch) { r0[2 + it] or 0xFF000000.toInt() }, cw, ch, Bitmap.Config.ARGB_8888)
+                val pad = 28
+                val sheet = Bitmap.createBitmap(cw + 2 * pad, ch + 2 * pad, Bitmap.Config.ARGB_8888)
+                Canvas(sheet).also { it.drawColor(Color.WHITE); it.drawBitmap(code, pad.toFloat(), pad.toFloat(), null) }
+                val w = Math.max(24, Math.round(W * frac).toInt()); val hh = sheet.height * w / sheet.width
+                val scaled = Bitmap.createScaledBitmap(sheet, w, hh, true)
+                val img = bg.copy(Bitmap.Config.ARGB_8888, true)
+                Canvas(img).drawBitmap(scaled, 20 + rnd.nextFloat() * (W - w - 40), 20 + rnd.nextFloat() * (H - hh - 40), null)
+                val codeW = w * cw.toFloat() / (cw + 2 * pad)
+                val latch = CountDownLatch(1); var res: ReaderEngine.Result? = null
+                engine!!.decodeStill(img, ScanPolicy.STILL_BUDGET_MS) { res = it; latch.countDown() }
+                latch.await(40, TimeUnit.SECONDS)
+                val r = res
+                if (r != null && !r.ok && r.json.contains("restarted")) { val t1 = System.currentTimeMillis(); while (engine?.ready != true && System.currentTimeMillis() - t1 < 20000) Thread.sleep(50) }
+                android.util.Log.i("STILL", JSONObject().put("img", "${W}x$H").put("payloadLen", txt.length).put("cols", cw).put("codeW", Math.round(codeW)).put("pctImgW", Math.round(codeW * 1000f / W) / 10.0).put("pxPerCol", Math.round(codeW * 10f / cw) / 10.0)
+                    .put("read", r != null && r.ok && r.json.contains(txt)).put("ms", r?.ms ?: -1).put("err", if (r == null || r.ok) "" else r.json.take(60)).toString())
+            }
+        }
+        sc.close()
+    }
 }
