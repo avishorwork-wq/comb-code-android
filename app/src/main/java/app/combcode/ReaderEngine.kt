@@ -118,7 +118,7 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
      * enlarged until each cell has enough pixels, and read on its own. A photo with no usable area is read whole, as before.
      */
     fun decodePhoto(bmp: Bitmap, totalMs: Long, cb: (Result) -> Unit) {
-                locateGate(bmp, notify = false) { b ->
+        locateGate(bmp, notify = false) { b ->
             if (b == null) { decodeStill(bmp, totalMs, cb); return@locateGate }
             val m = maxOf(b[2], b[3]) * 0.2f
             val x0 = maxOf(0, (b[0] - m).toInt()); val y0 = maxOf(0, (b[1] - m).toInt())
