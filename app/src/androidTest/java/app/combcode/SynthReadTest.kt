@@ -38,7 +38,7 @@ class SynthReadTest {
         val rnd = java.util.Random(20261206)
         val al = "abcdefghijklmnopqrstuvwxyz0123456789/.:"
         var n = 0; var read = 0; var wrong = 0; var boxed = 0; var latN = 0
-        run {
+        for (cw0 in intArrayOf(0, 640, 400)) {
             val r0 = Native.encode("clean-control-0123456789".toByteArray(), -1, 1, 0, 12)
             if (r0 != null) {
                 val cw = r0[0]; val ch = r0[1]
@@ -46,11 +46,17 @@ class SynthReadTest {
                 val code = Bitmap.createBitmap(px, cw, ch, Bitmap.Config.ARGB_8888)
                 val sheet = Bitmap.createBitmap(cw + 56, ch + 56, Bitmap.Config.ARGB_8888)
                 val cs = Canvas(sheet); cs.drawColor(Color.WHITE); cs.drawBitmap(code, 28f, 28f, null)
+                val frame = if (cw0 == 0) sheet else {
+                    val sh = (sheet.height * cw0.toFloat() / sheet.width).toInt()
+                    val sc2 = Bitmap.createScaledBitmap(sheet, cw0, sh, true)
+                    val o = Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888)
+                    val oc = Canvas(o); oc.drawColor(0xFF333840.toInt()); oc.drawBitmap(sc2, (1080 - cw0) / 2f, 500f, null); o
+                }
                 val latch = CountDownLatch(1); var res: ReaderEngine.Result? = null
-                engine!!.decode(sheet, ScanPolicy.FULL_BUDGET_MS) { res = it; latch.countDown() }
+                engine!!.decode(frame, ScanPolicy.FULL_BUDGET_MS) { res = it; latch.countDown() }
                 latch.await(20, TimeUnit.SECONDS)
                 val r = res
-                android.util.Log.i("SYNR_CTRL", JSONObject().put("read", r != null && r.ok).put("ms", r?.ms ?: -1)
+                android.util.Log.i("SYNR_CTRL", JSONObject().put("w", cw0).put("src", "${sheet.width}x${sheet.height}").put("read", r != null && r.ok).put("ms", r?.ms ?: -1)
                     .put("err", if (r == null || r.ok) "" else r.json.take(120)).toString())
             }
         }
