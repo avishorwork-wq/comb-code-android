@@ -10,6 +10,6 @@ set -e
 mkdir -p out
 mv out_gradle.log out/size_gradle.log
 adb logcat -d -s SIZE:I STILL:I > out/size.log || true
-adb logcat -d -s AndroidRuntime:E > out/crash.log || true
+adb logcat -d -b all *:F DEBUG:I AndroidRuntime:E ActivityManager:W > out/crash.log || true
 cat out/size.log
 exit 0
