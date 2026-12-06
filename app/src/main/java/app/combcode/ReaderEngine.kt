@@ -101,7 +101,7 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
         @JavascriptInterface fun tracked(id: Int, json: String) {
             val cb = synchronized(trackCbs) { trackCbs.remove(id) }
             var q: FloatArray? = null; var lost = false
-            try { val o = org.json.JSONObject(json); lost = o.optInt("lost") == 1; val a = o.optJSONArray("q"); if (a != null && a.length() == 4) q = FloatArray(8).also { for (i in 0..3) { val p = a.getJSONArray(i); it[2 * i] = p.getDouble(0).toFloat(); it[2 * i + 1] = p.getDouble(1).toFloat() } } } catch (e: Exception) { }
+            try { val o = org.json.JSONObject(json); lost = o.optInt("lost") == 1; trackJsMs = o.optInt("ms"); trackScore = o.optDouble("score", 0.0); val a = o.optJSONArray("q"); if (a != null && a.length() == 4) q = FloatArray(8).also { for (i in 0..3) { val p = a.getJSONArray(i); it[2 * i] = p.getDouble(0).toFloat(); it[2 * i + 1] = p.getDouble(1).toFloat() } } } catch (e: Exception) { }
             main.post { cb?.invoke(q, lost) }
         }
         @JavascriptInterface fun gates(id: Int, json: String) {
@@ -160,20 +160,46 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
     }
 
     /** Starts following a code that was just read: the quad and header of the read result. */
-    fun trackStart(json: String) { main.post { web.evaluateJavascript("try{PrismTrack.start($json)}catch(e){}", null) } }
-    fun trackStop() { main.post { web.evaluateJavascript("try{PrismTrack.stop()}catch(e){}", null) } }
+    fun trackStart(json: String) {
+        wholeFrame = false
+        lastQuad = try { val a = org.json.JSONObject(json).getJSONArray("quad"); FloatArray(8) { a.getJSONArray(it / 2).getDouble(it % 2).toFloat() } } catch (e: Exception) { null }
+        main.post { web.evaluateJavascript("try{PrismTrack.start($json)}catch(e){}", null) }
+    }
+    fun trackStop() { lastQuad = null; main.post { web.evaluateJavascript("try{PrismTrack.stop()}catch(e){}", null) } }
 
-    /** One tracking step on a camera frame while a result card is up: re-fits the four corners from the last quad (rotation and tilt included), re-finds the code if the fit is lost. Calls back with the new quad (8 coords) or null, and whether the code is lost. */
+    private var lastQuad: FloatArray? = null
+    @Volatile private var wholeFrame = false
+    @Volatile private var trackScore = 1.0
+    /** Engine time of the last tracking step in ms, for tests. */
+    @Volatile var trackJsMs = 0
+
+    /** One tracking step on a camera frame while a result card is up: re-fits the four corners from the last quad (rotation and tilt included), re-finds the code if the fit is lost. Only the area around the last outline is sent to the engine; the whole frame is used again after a miss. Calls back with the new quad (8 coords) or null, and whether the code is lost. */
     fun track(bmp: Bitmap, cb: (FloatArray?, Boolean) -> Unit) {
-        val buf = ByteBuffer.allocate(bmp.byteCount)
-        bmp.copyPixelsToBuffer(buf)
-        val w = bmp.width; val h = bmp.height
+        val lq = if (wholeFrame) null else lastQuad
+        var ox = 0; var oy = 0; var src = bmp
+        if (lq != null) {
+            var x0 = Float.MAX_VALUE; var y0 = Float.MAX_VALUE; var x1 = -Float.MAX_VALUE; var y1 = -Float.MAX_VALUE
+            for (i in 0..3) { x0 = minOf(x0, lq[2 * i]); x1 = maxOf(x1, lq[2 * i]); y0 = minOf(y0, lq[2 * i + 1]); y1 = maxOf(y1, lq[2 * i + 1]) }
+            val m = TRACK_MARGIN * maxOf(x1 - x0, y1 - y0)
+            val cx0 = maxOf(0, (x0 - m).toInt()); val cy0 = maxOf(0, (y0 - m).toInt())
+            val cx1 = minOf(bmp.width, (x1 + m).toInt() + 1); val cy1 = minOf(bmp.height, (y1 + m).toInt() + 1)
+            if (cx1 - cx0 >= 64 && cy1 - cy0 >= 64 && (cx1 - cx0) * (cy1 - cy0) < bmp.width * bmp.height * 3 / 4) {
+                ox = cx0; oy = cy0; src = Bitmap.createBitmap(bmp, cx0, cy0, cx1 - cx0, cy1 - cy0)
+            }
+        }
+        val buf = ByteBuffer.allocate(src.byteCount)
+        src.copyPixelsToBuffer(buf)
+        val w = src.width; val h = src.height
         val id = ids.incrementAndGet()
-        synchronized(trackCbs) { trackCbs[id] = cb }
+        synchronized(trackCbs) { trackCbs[id] = { q, lost ->
+            if (q != null) lastQuad = q
+            wholeFrame = lost || q == null || trackScore < TRACK_OK
+            cb(q, lost)
+        } }
         frame = buf.array()
         val js = """(async()=>{try{
           const r=await fetch('/assets/frame.bin?i=$id');const b=new Uint8ClampedArray(await r.arrayBuffer());
-          const o=PrismTrack.step(new ImageData(b,$w,$h));Android.tracked($id,JSON.stringify(o||{q:null,lost:0}))
+          const t=performance.now();const o=PrismTrack.step(new ImageData(b,$w,$h),$ox,$oy)||{q:null,lost:0};o.ms=Math.round(performance.now()-t);Android.tracked($id,JSON.stringify(o))
         }catch(e){Android.tracked($id,'{}')}})()"""
         main.post { web.evaluateJavascript(js, null) }
     }
@@ -264,5 +290,5 @@ class ReaderEngine(private val ctx: Context, private val parent: ViewGroup) {
 
     fun destroy() { web.destroy(); spare?.web?.destroy(); spare = null }
 
-    private companion object { const val CROP_MIN_SIDE = 900; const val CROP_MS = 3000L; const val CROP_NEXT_MS = 1500L }
+    private companion object { const val TRACK_MARGIN = 0.5f; const val TRACK_OK = 0.45; const val CROP_MIN_SIDE = 900; const val CROP_MS = 3000L; const val CROP_NEXT_MS = 1500L }
 }
