@@ -18,6 +18,7 @@ import android.util.Size
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.Crossfade
+import androidx.compose.ui.draw.alpha
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -65,6 +66,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.aspectRatio
 
@@ -865,15 +867,26 @@ fun CreateScreen() {
     val effText = if (ctype == "text") text else Payloads.build(ctype, fv)
     val cx = LocalContext.current
     val keys = remember(signOn) { if (signOn) SigningKey.get(cx) else null }
+    val sealMutex = remember { kotlinx.coroutines.sync.Mutex() }
+    val gen = remember { intArrayOf(0) }
     LaunchedEffect(effText, ecc, color, lockOn, signOn, pwd) {
+        val my = ++gen[0]
         val raw = effText.toByteArray(Charsets.UTF_8)
         val wantLock = lockOn && pwd.isNotEmpty()
-        val payload = if (wantLock || (signOn && keys != null)) {
-            sealing = true; delay(if (wantLock) 500 else 0)
-            val sealed = withContext(kotlinx.coroutines.Dispatchers.Default) { Secure.seal(raw, if (wantLock) pwd else "", "argon2id", keys?.first, keys?.second) }
-            sealing = false; sealed
+        val protect = wantLock || (signOn && keys != null)
+        sealing = protect
+        val payload = if (protect) {
+            delay(if (wantLock) 300 else 0)
+            var sealed: ByteArray? = null
+            sealMutex.withLock {
+                if (my == gen[0]) sealed = withContext(kotlinx.coroutines.Dispatchers.Default) { Secure.seal(raw, if (wantLock) pwd else "", "argon2id", keys?.first, keys?.second) }
+            }
+            if (sealed == null || my != gen[0]) return@LaunchedEffect
+            sealed!!
         } else raw
         val r = withContext(kotlinx.coroutines.Dispatchers.Default) { Native.encode(payload, -1, ecc, if (color) 0 else 1, 12) }
+        if (my != gen[0]) return@LaunchedEffect
+        sealing = false
         if (r == null) { bmp = null; err = Native.lastError() } else {
             err = null
             val w = r[0]; val h = r[1]
@@ -890,7 +903,7 @@ fun CreateScreen() {
             Crossfade(targetState = bmp, animationSpec = tween(180), label = "codeimg") { b ->
             if (b != null) {
                 val img = b.asImageBitmap()
-                Canvas(Modifier.fillMaxSize().padding(26.dp)) {
+                Canvas(Modifier.fillMaxSize().padding(26.dp).alpha(if (sealing) 0.25f else 1f).testTag("create_preview")) {
                     val s = minOf(size.width / img.width, size.height / img.height)
                     val w = img.width * s; val h = img.height * s
                     drawImage(img, dstOffset = androidx.compose.ui.unit.IntOffset(((size.width - w) / 2).toInt(), ((size.height - h) / 2).toInt()),
@@ -898,13 +911,14 @@ fun CreateScreen() {
                 }
             } else Text(when { err == null -> ""; err!!.contains("large", true) -> "Too long for one code"; else -> err!! }, color = Color(0xFF6E6E73), fontSize = 16.sp, fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(24.dp))
             }
+            if (sealing) Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(20.dp), color = Accent, strokeWidth = 2.5.dp); Spacer(Modifier.width(10.dp)); Text("Updating...", color = Color(0xFF6E6E73), fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
         }
         Spacer(Modifier.height(16.dp))
         Text("Scan it with any Comb Code reader", color = P.sub2, fontSize = 14.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(if (wide) 0.8f else 0.72f).align(Alignment.CenterHorizontally), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PillButton("Save", primary = true, modifier = Modifier.weight(1f).testTag("create_save")) { bmp?.let { CodeExport.save(cx, it) } }
-            PillButton("Share", modifier = Modifier.weight(1f).testTag("create_share")) { bmp?.let { CodeExport.share(cx, it) } }
+            PillButton("Save", primary = true, modifier = Modifier.weight(1f).testTag("create_save").alpha(if (sealing) 0.45f else 1f)) { if (!sealing) bmp?.let { CodeExport.save(cx, it) } }
+            PillButton("Share", modifier = Modifier.weight(1f).testTag("create_share").alpha(if (sealing) 0.45f else 1f)) { if (!sealing) bmp?.let { CodeExport.share(cx, it) } }
         }
     }
     val formBlock: @Composable ColumnScope.() -> Unit = {
