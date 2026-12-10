@@ -946,9 +946,7 @@ fun CreateScreen() {
         androidx.compose.animation.AnimatedVisibility(lockOn) {
             Column {
                 Spacer(Modifier.height(10.dp))
-                TextField(pwd, { pwd = it }, Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).testTag("create_pw"), singleLine = true, placeholder = { Text("Password") },
-                    trailingIcon = { Text("Generate", color = P.accentText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { pwd = Secure.generatePassphrase() }.padding(horizontal = 12.dp, vertical = 8.dp)) },
-                    colors = TextFieldDefaults.colors(focusedContainerColor = P.field, unfocusedContainerColor = P.field, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = Accent, focusedTextColor = P.text, unfocusedTextColor = P.text))
+                CreatePasswordField(pwd, { pwd = it }, fc0 = TextFieldDefaults.colors(focusedContainerColor = P.field, unfocusedContainerColor = P.field, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = Accent, focusedTextColor = P.text, unfocusedTextColor = P.text), accent = P.accentText) { pwd = Secure.generatePassphrase() }
                 if (pwd.isNotEmpty()) { val st = Secure.strength(pwd); Text("Strength: ${st.third}", color = when (st.second) { 0, 1 -> P.bad; 2 -> P.warn; else -> P.good }, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp, start = 4.dp)) }
                 else Text("Anyone scanning needs this password. It cannot be recovered.", color = P.sub2, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp, start = 4.dp))
             }
@@ -1059,4 +1057,15 @@ private fun decodePhoto(ctx: android.content.Context, uri: android.net.Uri): Bit
     val rot = try { cr.openInputStream(uri)?.use { androidx.exifinterface.media.ExifInterface(it).rotationDegrees } ?: 0 } catch (e: Throwable) { 0 }
     if (rot != 0) { val m = android.graphics.Matrix().apply { postRotate(rot.toFloat()) }; b = Bitmap.createBitmap(b, 0, 0, b.width, b.height, m, false) }
     return b
+}
+
+
+/** Password entry on the Create screen. The text wraps over up to four lines, so a long password is always fully in view and the caret never leaves the field; a single line did not scroll to the caret. */
+@Composable
+fun CreatePasswordField(value: String, onChange: (String) -> Unit, fc0: androidx.compose.material3.TextFieldColors, accent: Color, onGenerate: () -> Unit) {
+    TextField(value, { onChange(it.replace("\n", "").replace("\r", "")) }, Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).testTag("create_pw"),
+        minLines = 1, maxLines = 4, placeholder = { Text("Password") },
+        keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+        trailingIcon = { Text("Generate", color = accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onGenerate() }.padding(horizontal = 12.dp, vertical = 8.dp).testTag("create_pw_generate")) },
+        colors = fc0)
 }
