@@ -26,14 +26,16 @@ class PwLiveTest {
 
     private fun showPreview() {
         try { if (rule.onAllNodesWithTag("create_pw").fetchSemanticsNodes().isNotEmpty()) rule.onNodeWithTag("create_pw").performImeAction() } catch (t: Throwable) {}
-        repeat(10) {
-            val v = try { rule.onAllNodes(hasScrollAction())[0].fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].value() } catch (t: Throwable) { 0f }
-            if (v <= 0.01f) return@repeat
-            try { rule.onAllNodes(hasScrollAction())[0].performTouchInput { swipeDown(600f) } } catch (t: Throwable) {}
+        var i = 0
+        while (i < 12) {
+            val v = try { rule.onNodeWithTag("create_scroll").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].value() } catch (t: Throwable) { -1f }
+            if (v in 0f..0.01f) break
+            try { rule.onNodeWithTag("create_scroll").performTouchInput { swipeDown(800f) } } catch (t: Throwable) {}
             rule.waitForIdle()
+            i++
         }
-        val vEnd = try { rule.onAllNodes(hasScrollAction())[0].fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].value() } catch (t: Throwable) { -1f }
-        log("scroll at top: " + (vEnd <= 0.01f))
+        val vEnd = try { rule.onNodeWithTag("create_scroll").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].value() } catch (t: Throwable) { -1f }
+        log("scroll at top: " + (vEnd in 0f..0.01f) + " v=" + vEnd + " tries=" + i)
         Thread.sleep(300)
     }
 
