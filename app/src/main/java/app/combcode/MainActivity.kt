@@ -854,6 +854,7 @@ object CreateProbe {
     @Volatile var lastAppliedPw: String? = null
     @Volatile var lastAppliedAt: Long = 0
     @Volatile var applyCount: Int = 0
+    var scrollState: androidx.compose.foundation.ScrollState? = null
 }
 
 @Composable
@@ -988,7 +989,11 @@ fun CreateScreen() {
                 Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 28.dp, top = 18.dp, bottom = 120.dp)) { previewBlock(true) }
                 Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(end = 28.dp, top = 80.dp, bottom = 120.dp)) { formBlock() }
             }
-        } else Column(tap.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 22.dp, end = 22.dp, top = 18.dp, bottom = 120.dp)) { previewBlock(false); formBlock() }
+        } else {
+            val csc = androidx.compose.foundation.rememberScrollState()
+            CreateProbe.scrollState = csc
+            Column(tap.verticalScroll(csc).padding(start = 22.dp, end = 22.dp, top = 18.dp, bottom = 120.dp)) { previewBlock(false); formBlock() }
+        }
     }
 }
 

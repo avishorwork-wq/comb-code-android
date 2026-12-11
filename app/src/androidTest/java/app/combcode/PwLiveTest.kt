@@ -26,17 +26,11 @@ class PwLiveTest {
 
     private fun showPreview() {
         try { if (rule.onAllNodesWithTag("create_pw").fetchSemanticsNodes().isNotEmpty()) rule.onNodeWithTag("create_pw").performImeAction() } catch (t: Throwable) {}
-        var i = 0
-        while (i < 12) {
-            val v = try { rule.onNodeWithTag("create_scroll").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].value() } catch (t: Throwable) { -1f }
-            if (v in 0f..0.01f) break
-            try { rule.onNodeWithTag("create_scroll").performTouchInput { swipeDown(800f) } } catch (t: Throwable) {}
-            rule.waitForIdle()
-            i++
-        }
-        val vEnd = try { rule.onNodeWithTag("create_scroll").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].value() } catch (t: Throwable) { -1f }
-        log("scroll at top: " + (vEnd in 0f..0.01f) + " v=" + vEnd + " tries=" + i)
+        kotlinx.coroutines.runBlocking { CreateProbe.scrollState?.scrollTo(0) }
+        rule.waitForIdle()
         Thread.sleep(300)
+        val v = CreateProbe.scrollState?.value ?: -1
+        log("scroll at top: " + (v == 0) + " v=" + v)
     }
 
     private fun shot(name: String): Int {
