@@ -850,6 +850,12 @@ private fun Seg(label: String, sel: Boolean, onClick: () -> Unit) {
     }
 }
 
+object CreateProbe {
+    @Volatile var lastAppliedPw: String? = null
+    @Volatile var lastAppliedAt: Long = 0
+    @Volatile var applyCount: Int = 0
+}
+
 @Composable
 fun CreateScreen() {
     val P = LocalPal.current
@@ -871,6 +877,7 @@ fun CreateScreen() {
     val gen = remember { intArrayOf(0) }
     LaunchedEffect(effText, ecc, color, lockOn, signOn, pwd) {
         val my = ++gen[0]
+        android.util.Log.i("PWLD", "effect start my=" + my + " protect=" + (lockOn && pwd.isNotEmpty() || (signOn && keys != null)))
         val raw = effText.toByteArray(Charsets.UTF_8)
         val wantLock = lockOn && pwd.isNotEmpty()
         val protect = wantLock || (signOn && keys != null)
@@ -881,16 +888,21 @@ fun CreateScreen() {
             sealMutex.withLock {
                 if (my == gen[0]) sealed = withContext(kotlinx.coroutines.Dispatchers.Default) { Secure.seal(raw, if (wantLock) pwd else "", "argon2id", keys?.first, keys?.second) }
             }
+            android.util.Log.i("PWLD", "sealed my=" + my + " null=" + (sealed == null) + " stale=" + (my != gen[0]))
             if (sealed == null || my != gen[0]) return@LaunchedEffect
             sealed!!
         } else raw
+        android.util.Log.i("PWLD", "encode begin my=" + my)
         val r = withContext(kotlinx.coroutines.Dispatchers.Default) { Native.encode(payload, -1, ecc, if (color) 0 else 1, 12) }
+        android.util.Log.i("PWLD", "encode done my=" + my + " null=" + (r == null) + " stale=" + (my != gen[0]) + " err=" + (if (r == null) Native.lastError() else ""))
         if (my != gen[0]) return@LaunchedEffect
         sealing = false
-        if (r == null) { bmp = null; err = Native.lastError() } else {
+        if (r == null) { android.util.Log.i("PWLD", "apply null my=" + my + " err=" + Native.lastError()); bmp = null; err = Native.lastError() } else {
             err = null
             val w = r[0]; val h = r[1]
             bmp = Bitmap.createBitmap(r, 2, w, w, h, Bitmap.Config.ARGB_8888)
+            android.util.Log.i("PWLD", "applied my=" + my + " w=" + w + " h=" + h + " bmpSet=" + (bmp != null))
+            CreateProbe.lastAppliedPw = if (wantLock) pwd else ""; CreateProbe.lastAppliedAt = System.currentTimeMillis(); CreateProbe.applyCount++
         }
     }
     val focusMgr = androidx.compose.ui.platform.LocalFocusManager.current
@@ -900,6 +912,7 @@ fun CreateScreen() {
         Text("Turn any text or link into a Comb Code.", fontSize = 15.sp, color = P.sub)
         Spacer(Modifier.height(18.dp))
         Box(Modifier.align(Alignment.CenterHorizontally).fillMaxWidth(if (wide) 0.8f else 0.72f).aspectRatio(1f).shadow(24.dp, RoundedCornerShape(32.dp), ambientColor = Accent.copy(alpha = 0.25f), spotColor = Accent.copy(alpha = 0.25f)).clip(RoundedCornerShape(32.dp)).background(Color.White), contentAlignment = Alignment.Center) {
+            android.util.Log.i("PWLD", "preview compose bmp=" + (bmp != null) + " sealing=" + sealing)
             Crossfade(targetState = bmp, animationSpec = tween(180), label = "codeimg") { b ->
             if (b != null) {
                 val img = b.asImageBitmap()
