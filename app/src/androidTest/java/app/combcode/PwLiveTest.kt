@@ -26,7 +26,14 @@ class PwLiveTest {
 
     private fun showPreview() {
         try { if (rule.onAllNodesWithTag("create_pw").fetchSemanticsNodes().isNotEmpty()) rule.onNodeWithTag("create_pw").performImeAction() } catch (t: Throwable) {}
-        repeat(4) { try { rule.onAllNodes(hasScrollAction())[0].performTouchInput { swipeDown(600f) } } catch (t: Throwable) {} ; rule.waitForIdle() }
+        repeat(10) {
+            val v = try { rule.onAllNodes(hasScrollAction())[0].fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].value() } catch (t: Throwable) { 0f }
+            if (v <= 0.01f) return@repeat
+            try { rule.onAllNodes(hasScrollAction())[0].performTouchInput { swipeDown(600f) } } catch (t: Throwable) {}
+            rule.waitForIdle()
+        }
+        val vEnd = try { rule.onAllNodes(hasScrollAction())[0].fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].value() } catch (t: Throwable) { -1f }
+        log("scroll at top: " + (vEnd <= 0.01f))
         Thread.sleep(300)
     }
 
@@ -72,6 +79,8 @@ class PwLiveTest {
         Thread.sleep(800)
         val hA = shot("pwA")
         log("pixels initial->A changed: " + (hA != -1 && h0 != -1 && hA != h0))
+        val sharePng = java.io.File(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "share/comb-code.png")
+        sharePng.delete()
         // rapid edits: B, C, then final D
         rule.onNodeWithTag("create_pw").performTextReplacement("dummy-pass-BBBB-2222")
         Thread.sleep(150)
@@ -83,9 +92,11 @@ class PwLiveTest {
         // export gating while the newest update is in flight
         val n0 = savedCount()
         rule.onNodeWithTag("create_save").performClick()
+        rule.onNodeWithTag("create_share").performClick()
         Thread.sleep(2500)
         val n1 = savedCount()
         log(if (n1 == n0) "PASS Save blocked while update in flight" else "FAIL Save exported during update (" + n0 + " -> " + n1 + ")")
+        log(if (!sharePng.exists()) "PASS Share blocked while update in flight" else "FAIL Share exported during update")
         val tD = waitUntil(30000) { CreateProbe.lastAppliedPw == "dummy-pass-DDDD-4444" }
         log("final password applied after rapid edits: " + tD + " ms")
         if (tD < 0) { log("FAIL final password never applied (last=" + CreateProbe.lastAppliedPw + ")"); return }
@@ -99,5 +110,8 @@ class PwLiveTest {
         Thread.sleep(2500)
         val n2 = savedCount()
         log(if (n2 == n0 + 1) "PASS Save works once settled (final password code)" else "FAIL Save after settle (" + n0 + " -> " + n2 + ")")
+        rule.onNodeWithTag("create_share").performClick()
+        Thread.sleep(3000)
+        log(if (sharePng.exists()) "PASS Share works once settled (final password code)" else "FAIL Share after settle")
     }
 }
